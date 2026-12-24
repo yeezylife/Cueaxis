@@ -56,7 +56,7 @@ function mergeTemporaryKeys(saved, temporary) {
 // Returns null (ask GitHub without an id) when statistics are off, the endpoint is unset, today was
 // already counted, or the id cannot be stored.
 async function fetchFromUpdateWorker(settings, endpoint, userDataDir, now, usageFields = null) {
-  if (!endpoint || settings.usageStats === false || !userDataDir) return null;
+  if (!endpoint || settings.usageStats !== true || !userDataDir) return null;
   const file = path.join(userDataDir, USAGE_ID_FILE);
   let usage = {};
   try {
@@ -163,11 +163,14 @@ function offerUpdate(sender, result, autoDownload) {
 
 // force: the "Check for updates" button. It asks GitHub directly (the anonymous daily count only goes with the check
 // at start) and no more than once every 15 s. An update found here is offered like one found at start: the banner
-// comes back and, with automatic downloads on, the download starts (again, after a failed one).
+// comes back and, with automatic updates on, the download starts (again, after a failed one).
 async function checkForUpdatesNow(sender, settings, { force = false } = {}) {
   const fresh = Date.now() - lastUpdateCheckAt < MANUAL_CHECK_MIN_INTERVAL_MS;
   let result = lastUpdateCheck;
   const reused = lastUpdateCheck && !lastUpdateCheck.error && (!force || fresh);
+  // Opening the About page is not a check: with automatic updates off and nothing reusable to show, only the
+  // button asks GitHub. A failed check is shown as-is instead of being retried on every visit.
+  if (!force && !reused && settings.autoDownloadUpdates !== true) return updateCheckView(lastUpdateCheck);
   if (!reused) {
     if (!updateCheckInFlight) {
       updateCheckInFlight = checkForUpdates(settings, { endpoint: '' }).finally(() => {
@@ -177,7 +180,8 @@ async function checkForUpdatesNow(sender, settings, { force = false } = {}) {
     result = await updateCheckInFlight;
     rememberUpdateCheck(result);
   }
-  if (!reused || force) offerUpdate(sender, result, settings.autoDownloadUpdates !== false);
+  // A manual check with automatic updates off only shows the banner; the download needs the opt-in.
+  if (!reused || force) offerUpdate(sender, result, settings.autoDownloadUpdates === true);
   return updateCheckView(result);
 }
 
@@ -239,7 +243,7 @@ function registerSettingsHandlers(ipcMain, app, transcription) {
   ipcMain.handle(C.RECORD_JOB_RESULT, (_event, result) => {
     if (!result || typeof result !== 'object') return false;
     // Statistics off: nothing is counted (otherwise counts would pile up and go out when it is turned back on).
-    if (translator.loadApiKeys()?.usageStats === false) return false;
+    if (translator.loadApiKeys()?.usageStats !== true) return false;
     usageStats.recordJob(app.getPath('userData'), {
       ok: !!result.ok,
       code: typeof result.code === 'string' ? result.code : '',

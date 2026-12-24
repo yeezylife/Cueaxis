@@ -690,10 +690,13 @@ function testTemporaryKeysKeepSavedKeysHome() {
 async function testUpdateCheckUsageCount() {
   const { checkForUpdates } = require('../src/main/ipc/settings');
   const hydrated = new Translator().hydrateApiConfig({});
-  assert.strictEqual(hydrated.autoDownloadUpdates, true, 'automatic update download defaults on');
-  assert.strictEqual(hydrated.usageStats, true, 'usage statistics default on');
+  assert.strictEqual(hydrated.autoDownloadUpdates, false, 'automatic updates default off (no startup check)');
+  assert.strictEqual(hydrated.usageStats, false, 'usage statistics default off');
   const off = new Translator().hydrateApiConfig({ autoDownloadUpdates: false, usageStats: false });
   assert.strictEqual(off.autoDownloadUpdates || off.usageStats, false, 'both settings can be turned off');
+  const on = new Translator().hydrateApiConfig({ autoDownloadUpdates: true, usageStats: true });
+  assert.strictEqual(on.autoDownloadUpdates, true, 'an explicit opt-in stays on');
+  assert.strictEqual(on.usageStats, true, 'an explicit statistics opt-in stays on');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wst-usage-'));
   const originalGet = axios.get;
   const requests = [];
@@ -729,7 +732,15 @@ async function testUpdateCheckUsageCount() {
     assert.ok(!fs.existsSync(idFile), 'statistics off: no install id');
 
     requests.length = 0;
-    result = await checkForUpdates({ uiLanguage: 'ja' }, { userDataDir: dir, now: day1 });
+    await checkForUpdates({ uiLanguage: 'en' }, options(day1));
+    assert.ok(
+      requests.every((url) => url.startsWith('https://api.github.com/')),
+      'statistics unset (the default): GitHub only'
+    );
+    assert.ok(!fs.existsSync(idFile), 'statistics unset: no install id');
+
+    requests.length = 0;
+    result = await checkForUpdates({ uiLanguage: 'ja', usageStats: true }, { userDataDir: dir, now: day1 });
     assert.strictEqual(result.hasUpdate, true);
     assert.strictEqual(requests.length, 1);
     const sent = new URL(requests[0]);
@@ -742,7 +753,7 @@ async function testUpdateCheckUsageCount() {
     assert.match(installId, /^[0-9a-f-]{36}$/);
 
     requests.length = 0;
-    await checkForUpdates({ uiLanguage: 'ja' }, options(new Date('2026-12-01T23:59:00Z')));
+    await checkForUpdates({ uiLanguage: 'ja', usageStats: true }, options(new Date('2026-12-01T23:59:00Z')));
     assert.ok(
       requests.every((url) => url.startsWith('https://api.github.com/')),
       'second start of the day: no id'
@@ -750,13 +761,13 @@ async function testUpdateCheckUsageCount() {
 
     requests.length = 0;
     workerFails = true;
-    result = await checkForUpdates({ uiLanguage: 'ja' }, options(day2));
+    result = await checkForUpdates({ uiLanguage: 'ja', usageStats: true }, options(day2));
     assert.strictEqual(result.hasUpdate, true, 'worker failure falls back to GitHub');
     assert.strictEqual(requests.length, 2);
     assert.ok(requests[1].startsWith('https://api.github.com/') && !requests[1].includes(installId));
     workerFails = false;
     requests.length = 0;
-    await checkForUpdates({ uiLanguage: 'ja' }, options(day2));
+    await checkForUpdates({ uiLanguage: 'ja', usageStats: true }, options(day2));
     assert.ok(requests[0].startsWith('https://worker.test/'), 'a failed report is retried the same day');
     assert.strictEqual(new URL(requests[0]).searchParams.get('id'), installId, 'the install id is stable');
 
@@ -803,6 +814,9 @@ async function testManualUpdateCheck() {
 
     rememberUpdateCheck({ hasUpdate: false, error: 'offline' });
     tag = 'v99.0.0';
+    view = await checkForUpdatesNow(sender, settings);
+    assert.strictEqual(requests.length, 0, 'with automatic updates off, opening About starts no check');
+    assert.strictEqual(view.error, 'offline', 'the failed check is shown, not retried');
     view = await checkForUpdatesNow(sender, settings, { force: true });
     assert.deepStrictEqual(requests, ['https://api.github.com/repos/Blue-B/Cueaxis/releases/latest'], 'GitHub, no id');
     assert.strictEqual(view.latestVersion, '99.0.0');
@@ -826,8 +840,10 @@ async function testManualUpdateCheck() {
     await checkForUpdatesNow(sender, { autoDownloadUpdates: true }, { force: true });
     assert.strictEqual(requests.length, 0, 'within 15 s: no new request');
     assert.deepStrictEqual(offered, [['99.0.0', true]], 'the update found is offered again');
+    await checkForUpdatesNow(sender, settings, { force: true });
+    assert.deepStrictEqual(offered[1], ['99.0.0', false], 'a manual check with automatic updates off only banners');
     await checkForUpdatesNow(sender, settings);
-    assert.strictEqual(offered.length, 1, 'opening the About page offers nothing');
+    assert.strictEqual(offered.length, 2, 'opening the About page offers nothing');
   } finally {
     axios.get = originalGet;
     appUpdater.offer = originalOffer;
@@ -835,7 +851,7 @@ async function testManualUpdateCheck() {
   }
 }
 
-// "Automatically download updates" turned back on offers the update the last check found at once (no restart).
+// "Automatically update" turned back on offers the update the last check found at once (no restart).
 async function testAutoDownloadToggle() {
   const settingsFile = path.join(__dirname, '../src/main/ipc/settings.js');
   const requireSettings = require('module').createRequire(settingsFile);

@@ -451,12 +451,12 @@ function isBusy() {
   return updater.busyJobs > 0;
 }
 
-// "Automatically download updates" switched back on: the next offer() may download again.
+// "Automatically update" switched back on: the next offer() may download again.
 function enable() {
   updater.disabled = false;
 }
 
-// "Automatically download updates" switched off: stop and keep the release-page banner.
+// "Automatically update" switched off: stop and keep the release-page banner.
 function disable() {
   updater.disabled = true;
   abortDownload();

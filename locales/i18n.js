@@ -381,11 +381,12 @@ const I18N = {
     updateBusy: '작업이 끝난 뒤 다시 시작해 업데이트하세요',
     updateRestarting: '다시 시작하는 중… 앱이 닫힌 뒤 새 버전이 열려요',
     updatesSectionTitle: '업데이트와 통계',
-    autoUpdateLabel: '업데이트 자동으로 받기',
+    autoUpdateLabel: '자동 업데이트',
     autoUpdateDesc:
-      '새 버전이 나오면 앱을 쓰지 않는 동안 받아 두었다가, 다음에 앱을 켤 때 바꿔요. 설정과 모델은 그대로예요. 앱이 Program Files처럼 고칠 수 없는 폴더에 있거나 이 설정을 끄면 새 버전 알림만 보여요.',
+      '켜면 시작할 때 새 버전을 확인하고, 앱을 쓰지 않는 동안 받아 두었다가 다음에 켤 때 바꿔요. 설정과 모델은 그대로예요. 끄면(기본값) 시작할 때 확인하지 않고, 확인과 함께 보내는 익명 통계도 보내지 않아요. 정보 화면에서 직접 확인할 수는 있지만 알림만 보여요. Program Files처럼 고칠 수 없는 폴더에 있어도 알림만 보여요.',
     usageStatsLabel: '익명 사용 통계 보내기',
-    usageStatsLead: '하루 한 번, 앱을 시작할 때 업데이트 확인과 함께 아래 항목만 보내요.',
+    usageStatsLead:
+      '기본으로 꺼져 있어요. 켜면(자동 업데이트도 켜져 있을 때) 하루 한 번, 앱을 시작할 때 업데이트 확인과 함께 아래 항목만 보내요.',
     usageStatsSentApp: '앱 버전, 화면 언어',
     usageStatsSentId: '이 설치에만 쓰는 무작위 ID',
     usageStatsSentGpu: '그래픽카드 종류(NVIDIA, AMD, Intel, 없음)와 NVIDIA라면 그래픽 메모리 크기 구간(6GB, 8GB 같은)',
@@ -404,7 +405,7 @@ const I18N = {
     usageStatsSentEstimates: '예상 시간이 실제와 얼마나 맞았는지(10%, 25%, 50% 안, 그 밖) 음성 인식과 번역별 횟수',
     usageStatsNever: '보내지 않는 것: 파일 이름, 경로, 자막, API 키, 클라우드 모델 이름, 프롬프트.',
     usageStatsIpOff:
-      'IP 주소는 저장하지 않고, 남용을 막는 데 쓰는 되돌릴 수 없는 값만 이틀 동안 보관해요. 꺼도 업데이트 확인은 그대로 돼요. 그때는 통계 서버를 거치지 않고 GitHub에 직접 물어봐요.',
+      'IP 주소는 저장하지 않고, 남용을 막는 데 쓰는 되돌릴 수 없는 값만 이틀 동안 보관해요. 끄면 업데이트 확인(자동 업데이트가 켜져 있을 때와 수동 확인)은 통계 서버를 거치지 않고 GitHub에 직접 물어봐요.',
     cudaPackRetry: '다시 시도',
     navNew: '새 자막 만들기',
     navHistory: '기록',
@@ -1252,11 +1253,12 @@ const I18N = {
     updateBusy: 'Restart to update after the current job finishes',
     updateRestarting: 'Restarting… the new version opens after the app closes',
     updatesSectionTitle: 'Updates and statistics',
-    autoUpdateLabel: 'Automatically download updates',
+    autoUpdateLabel: 'Automatically update',
     autoUpdateDesc:
-      'When a new version comes out, it is downloaded while you are not using the app and swapped in the next time you start it. Settings and models stay. If the app is in a folder it cannot change, such as Program Files, or this is off, you only see a notice.',
+      'When on, the app checks for a new version at startup, downloads it while you are not using the app, and swaps it in on the next start. Settings and models stay. When off (the default) there is no startup check and the anonymous statistics that ride on it are not sent; Check for updates in About still works and only shows a notice. If the app is in a folder it cannot change, such as Program Files, you only see a notice either way.',
     usageStatsLabel: 'Send anonymous usage statistics',
-    usageStatsLead: 'Once a day at startup, the update check sends only the following.',
+    usageStatsLead:
+      'Off by default. When on (and automatic updates are on), once a day at startup the update check sends only the following.',
     usageStatsSentApp: 'App version and UI language',
     usageStatsSentId: 'A random ID used only for this install',
     usageStatsSentGpu:
@@ -1277,7 +1279,7 @@ const I18N = {
       'How often the time estimate was within 10%, 25%, 50% or further off, for transcription and translation',
     usageStatsNever: 'Never sent: file names, paths, subtitles, API keys, cloud model names or prompts.',
     usageStatsIpOff:
-      'IP addresses are not stored: only a value that cannot be turned back into the address is kept for two days, to prevent abuse. Turning this off does not stop update checks: the app then asks GitHub directly instead of the stats server.',
+      'IP addresses are not stored: only a value that cannot be turned back into the address is kept for two days, to prevent abuse. With this off, update checks (automatic ones and the manual button) ask GitHub directly instead of the stats server.',
     cudaPackRetry: 'Retry',
     navNew: 'New subtitles',
     navHistory: 'History',
@@ -2137,11 +2139,12 @@ const I18N = {
     updateBusy: '作業が終わってから再起動して更新してください',
     updateRestarting: '再起動しています… アプリが閉じた後に新しいバージョンが開きます',
     updatesSectionTitle: 'アップデートと統計',
-    autoUpdateLabel: 'アップデートを自動でダウンロード',
+    autoUpdateLabel: '自動アップデート',
     autoUpdateDesc:
-      '新しいバージョンが出ると、アプリを使っていない間にダウンロードし、次にアプリを起動したときに入れ替えます。設定とモデルはそのままです。アプリが Program Files のように変更できないフォルダーにある場合や、この設定がオフの場合は通知だけを表示します。',
+      'オンにすると起動時に新しいバージョンを確認し、アプリを使っていない間にダウンロードして、次回起動時に入れ替えます。設定とモデルはそのままです。オフ（既定）では起動時に確認せず、確認に付随する匿名統計も送信されません。情報画面の手動確認は使えますが、通知だけを表示します。Program Files のように変更できないフォルダーにある場合も通知だけです。',
     usageStatsLabel: '匿名の利用統計を送信',
-    usageStatsLead: '1日1回、起動時のアップデート確認で次のものだけを送ります。',
+    usageStatsLead:
+      '既定でオフです。オンの場合（自動アップデートもオンのとき）、1日1回、起動時のアップデート確認で次のものだけを送ります。',
     usageStatsSentApp: 'アプリのバージョン、表示言語',
     usageStatsSentId: 'このインストール専用のランダムな ID',
     usageStatsSentGpu:
@@ -2162,7 +2165,7 @@ const I18N = {
       '予想時間が実際とどれだけ合ったか(10%、25%、50% 以内、それ以上)の、音声認識と翻訳ごとの回数',
     usageStatsNever: '送らないもの: ファイル名、パス、字幕、API キー、クラウドモデル名、プロンプト。',
     usageStatsIpOff:
-      'IP アドレスは保存せず、不正利用を防ぐための元に戻せない値だけを2日間保管します。オフにしてもアップデートの確認は続きます。その場合は統計サーバーを通さず GitHub に直接問い合わせます。',
+      'IP アドレスは保存せず、不正利用を防ぐための元に戻せない値だけを2日間保管します。オフにすると、アップデート確認（自動アップデート有効時と手動確認）は統計サーバーを通さず GitHub に直接問い合わせます。',
     cudaPackRetry: '再試行',
     navNew: '新しい字幕',
     navHistory: '履歴',
@@ -2993,11 +2996,11 @@ const I18N = {
     updateBusy: '请在当前任务结束后重启以更新',
     updateRestarting: '正在重新启动… 应用关闭后将打开新版本',
     updatesSectionTitle: '更新和统计',
-    autoUpdateLabel: '自动下载更新',
+    autoUpdateLabel: '自动更新',
     autoUpdateDesc:
-      '有新版本时，会在你不用应用时下载，并在下次启动应用时替换。设置和模型保持不变。如果应用位于 Program Files 等无法修改的文件夹，或关闭此项，只会显示新版本通知。',
+      '开启后，启动时会检查新版本；有更新时在你不用应用时下载，并在下次启动时替换，设置和模型保持不变。关闭时（默认）启动不检查更新，随检查附带的匿名统计也不会发送；可在关于页面手动检查，只显示通知不自动下载。应用位于 Program Files 等无法修改的文件夹时也只显示通知。',
     usageStatsLabel: '发送匿名使用统计',
-    usageStatsLead: '每天一次，启动时的更新检查只会发送以下内容。',
+    usageStatsLead: '默认关闭。开启后（且自动更新开启时），每天一次，启动时的更新检查只会发送以下内容。',
     usageStatsSentApp: '应用版本、界面语言',
     usageStatsSentId: '仅用于本次安装的随机 ID',
     usageStatsSentGpu: '显卡类别(NVIDIA、AMD、Intel、无)，NVIDIA 显卡还包括显存容量档位(如 6GB、8GB)',
@@ -3014,7 +3017,7 @@ const I18N = {
     usageStatsSentEstimates: '预计时间与实际相符的程度(10%、25%、50% 以内或更多)，按语音识别和翻译分别计数',
     usageStatsNever: '从不发送：文件名、路径、字幕、API 密钥、云端模型名称、提示词。',
     usageStatsIpOff:
-      '不保存 IP 地址，只保留一个用于防止滥用、无法还原的值，保存两天。关闭后仍会检查更新，此时不经过统计服务器，直接向 GitHub 查询。',
+      '不保存 IP 地址，只保留一个用于防止滥用、无法还原的值，保存两天。关闭后，更新检查（自动更新开启时或手动检查）不经过统计服务器，直接向 GitHub 查询。',
     cudaPackRetry: '重试',
     navNew: '新建字幕',
     navHistory: '历史',
@@ -3859,11 +3862,12 @@ const I18N = {
     updateBusy: 'Uruchom ponownie po zakończeniu bieżącego zadania',
     updateRestarting: 'Ponowne uruchamianie… nowa wersja otworzy się po zamknięciu aplikacji',
     updatesSectionTitle: 'Aktualizacje i statystyki',
-    autoUpdateLabel: 'Automatycznie pobieraj aktualizacje',
+    autoUpdateLabel: 'Automatyczne aktualizacje',
     autoUpdateDesc:
-      'Gdy wyjdzie nowa wersja, pobiera się, kiedy nie używasz aplikacji, i podmienia przy następnym uruchomieniu. Ustawienia i modele zostają. Jeśli aplikacja jest w folderze, którego nie może zmienić (np. Program Files), albo to jest wyłączone, widzisz tylko powiadomienie.',
+      'Po włączeniu aplikacja sprawdza przy starcie, czy jest nowa wersja, pobiera ją, gdy nie używasz aplikacji, i podmienia przy następnym uruchomieniu. Ustawienia i modele zostają. Po wyłączeniu (domyślnie) nie ma sprawdzania przy starcie i nie wysyłają się anonimowe statystyki dołączane do sprawdzania; ręczne sprawdzanie w sekcji Informacje nadal działa i pokazuje tylko powiadomienie. Jeśli aplikacja jest w folderze, którego nie może zmienić (np. Program Files), też widzisz tylko powiadomienie.',
     usageStatsLabel: 'Wysyłaj anonimowe statystyki użycia',
-    usageStatsLead: 'Raz dziennie przy uruchomieniu sprawdzanie aktualizacji wysyła tylko to:',
+    usageStatsLead:
+      'Domyślnie wyłączone. Po włączeniu (i przy włączonych automatycznych aktualizacjach) raz dziennie przy uruchomieniu sprawdzanie aktualizacji wysyła tylko to:',
     usageStatsSentApp: 'wersję aplikacji i język interfejsu',
     usageStatsSentId: 'losowy identyfikator używany tylko dla tej instalacji',
     usageStatsSentGpu:
@@ -3885,7 +3889,7 @@ const I18N = {
     usageStatsNever:
       'Nigdy nie są wysyłane: nazwy plików, ścieżki, napisy, klucze API, nazwy modeli w chmurze ani podpowiedzi.',
     usageStatsIpOff:
-      'Adresy IP nie są zapisywane: przez dwa dni przechowywana jest tylko nieodwracalna wartość chroniąca przed nadużyciami. Po wyłączeniu aktualizacje są nadal sprawdzane, tylko bezpośrednio w GitHubie zamiast przez serwer statystyk.',
+      'Adresy IP nie są zapisywane: przez dwa dni przechowywana jest tylko nieodwracalna wartość chroniąca przed nadużyciami. Po wyłączeniu sprawdzanie aktualizacji (automatyczne i ręczne) odbywa się bezpośrednio w GitHubie, bez serwera statystyk.',
     cudaPackRetry: 'Spróbuj ponownie',
     navNew: 'Nowe napisy',
     navHistory: 'Historia',

@@ -107,6 +107,10 @@ function createWindow(app, transcription, checkForUpdates) {
     await new Promise((resolve) => setTimeout(resolve, 2000));
     try {
       const settings = transcription.translator.apiKeys || {};
+      // Automatic updates are opt-in (off by default): without them there is no startup check at
+      // all, only the manual "Check for updates" button. The anonymous daily count rides on this
+      // check, so it is not sent either.
+      if (settings.autoDownloadUpdates !== true) return;
       // The anonymous daily numbers: GPU vendor class and family, models, engine, job counts and speeds (see services/usage-stats.js).
       // Development runs, automated tests and trial builds (WST_NO_TELEMETRY=1) only check for updates: their
       // throwaway profiles would each count as a new user.
@@ -132,7 +136,7 @@ function createWindow(app, transcription, checkForUpdates) {
         const send = (status) => {
           if (!window.isDestroyed()) window.webContents.send(C.UPDATE_AVAILABLE, status);
         };
-        send(appUpdater.offer(result, settings.autoDownloadUpdates !== false, send));
+        send(appUpdater.offer(result, true, send));
       }
     } catch (error) {
       console.error('[Update] Auto-check failed:', error.message);

@@ -245,7 +245,7 @@ For spoken languages outside this list, use Whisper.
 
 Settings, model files, logs and history are stored locally. Online translation sends subtitle text to the selected service; local Hy-MT translation does not.
 
-**Updates and anonymous usage statistics (2.6.0).** The app checks for updates at startup. With **Send anonymous usage statistics** on (default), the first successful check each UTC day also sends the anonymous numbers listed under _Privacy: anonymous usage statistics_ below; later checks that day, or checks when the server is unavailable, use GitHub directly without an ID. **Automatically download updates** (default on for Windows portable builds) downloads updates while idle, verifies SHA-256 and replaces the app folder on restart, leaving user data intact. Older 2.5.2 builds must be updated manually.
+**Updates and anonymous usage statistics (2.6.0).** Automatic updates are off by default: the app does not check at startup, and the anonymous statistics that ride on that check are not sent. Turning **Automatically update** on checks at startup and downloads updates while idle, verifies SHA-256 and replaces the app folder on restart, leaving user data intact. Anonymous usage statistics are off by default too; with **Send anonymous usage statistics** turned on, the first successful startup check each UTC day also sends the anonymous numbers listed under _Privacy: anonymous usage statistics_ below; later checks that day, or checks when the server is unavailable, use GitHub directly without an ID. **Check for updates** in About works either way and only shows a notice while automatic updates are off. Older 2.5.2 builds must be updated manually.
 
 **Error reports (2.6.0).** After a failed job you can press **Report a problem**. The app shows the exact text first: app version, OS, CPU, GPU/VRAM and RAM, the engine, model and device, the error code and reason, and the last 200 log lines with file names, folder paths and subtitle text replaced by `<file>`, `<path>` and `<text>`. Nothing is sent unless you press **Send to the developer** (one report at a time, at most 10 per day); you can also copy the text or open a prefilled GitHub issue. Each report is sent with the random install ID, the same ID as the daily usage check, so a report can be matched to that install's usage rows. The server keeps a report for 30 days; for rate limiting it keeps only a salted hash of the network address (never the address itself), for two days. Settings > About > Copy diagnostics uses the same redaction.
 
@@ -266,7 +266,7 @@ API keys use OS-level safe storage where available (see the Linux keyring warnin
 
 ### Privacy: anonymous usage statistics
 
-With **Send anonymous usage statistics** on (the default), the first successful update check each UTC day sends these fields to the project's update server, the same list the settings screen shows:
+With **Send anonymous usage statistics** turned on (it is off by default), the first successful update check each UTC day sends these fields to the project's update server, the same list the settings screen shows:
 
 - the app version, the UI language and the install ID: a random number made on this PC, not tied to your name, account or hardware
 - the graphics card class (NVIDIA, AMD, Intel, none); for NVIDIA its memory rounded down to a step (such as 6 or 8 GB) and its generation (such as Ada for the 40 series, Blackwell for the 50 series)
@@ -279,7 +279,7 @@ With **Send anonymous usage statistics** on (the default), the first successful 
 
 Never sent: file names, folder paths, audio or subtitle content, API keys, prompts, cloud model names, the exact graphics card model, or your IP address as such. The server sees the address only to limit how often one network can send, keeps just a keyed hash of it for that, and deletes it after two days.
 
-To turn it off, clear **Send anonymous usage statistics** in **Settings → Updates & privacy**. Update checks keep working, straight from GitHub without an ID.
+It is controlled by **Send anonymous usage statistics** in **Settings → Updates & privacy**; while it is off, nothing is recorded and update checks go straight to GitHub without an ID.
 
 Online translation engines you pick (DeepL, OpenAI, Gemini, Claude, MyMemory or a custom provider) receive the subtitle text directly from your PC, under that service's own terms and privacy policy; it does not pass through the project's server. The local translator sends nothing.
 

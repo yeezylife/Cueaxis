@@ -209,7 +209,7 @@ function recordEstimate(dir, bucket) {
 // userData while statistics are on, else null: nothing is recorded while they are off.
 function statsDir(translator) {
   try {
-    if (translator?.loadApiKeys?.()?.usageStats === false) return null;
+    if (translator?.loadApiKeys?.()?.usageStats !== true) return null;
     return require('electron').app?.getPath('userData') || null;
   } catch (_error) {
     return null;

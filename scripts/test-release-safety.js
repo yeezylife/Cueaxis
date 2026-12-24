@@ -1405,7 +1405,7 @@ async function runAppUpdaterTests() {
     await updater.runDownload();
     assert.strictEqual(updater._updater.status.state, 'ready');
     assert.strictEqual(offerAgain(result).state, 'ready', 'a ready update is left alone');
-    // "Automatically download updates" off and on again: the update is offered again without a restart.
+    // "Automatically update" off and on again: the update is offered again without a restart.
     updater.disable();
     assert.strictEqual(offerAgain(result).state, 'available', 'setting off: nothing starts');
     updater.enable();

@@ -240,7 +240,7 @@ Do języków spoza tej listy użyj Whisper.
 
 Ustawienia, pliki modeli, logi i historia są zapisywane lokalnie. Tłumaczenie online wysyła tekst napisów do wybranej usługi; lokalne tłumaczenie Hy-MT tego nie robi.
 
-**Aktualizacje i anonimowe statystyki (2.6.0).** Aplikacja sprawdza aktualizacje przy uruchomieniu. Przy włączonym **Wysyłaj anonimowe statystyki użycia** (domyślnie) pierwsze udane sprawdzenie każdego dnia UTC wysyła też anonimowe liczby opisane niżej w _Prywatność: anonimowe statystyki użycia_; kolejne sprawdzenia tego dnia lub przy niedostępnym serwerze korzystają bezpośrednio z GitHuba bez identyfikatora. **Automatycznie pobieraj aktualizacje** (domyślnie włączone w przenośnym Windows) pobiera w tle podczas bezczynności, sprawdza SHA-256 i zastępuje folder aplikacji przy ponownym uruchomieniu, zachowując dane użytkownika. Starsze 2.5.2 trzeba zaktualizować ręcznie.
+**Aktualizacje i anonimowe statystyki (2.6.0).** Automatyczne aktualizacje są domyślnie wyłączone: aplikacja nie sprawdza przy uruchomieniu i nie wysyła anonimowych statystyk dołączanych do tego sprawdzania. Po włączeniu **Automatyczne aktualizacje** sprawdza przy starcie, pobiera w tle podczas bezczynności, sprawdza SHA-256 i zastępuje folder aplikacji przy ponownym uruchomieniu, zachowując dane użytkownika. Anonimowe statystyki użycia też są domyślnie wyłączone; po włączeniu **Wysyłaj anonimowe statystyki użycia** pierwsze udane sprawdzenie przy starcie każdego dnia UTC wysyła też anonimowe liczby opisane niżej w _Prywatność: anonimowe statystyki użycia_; kolejne sprawdzenia tego dnia lub przy niedostępnym serwerze korzystają bezpośrednio z GitHuba bez identyfikatora. **Sprawdź aktualizacje** w sekcji Informacje działa zawsze i przy wyłączonych automatycznych aktualizacjach pokazuje tylko powiadomienie. Starsze 2.5.2 trzeba zaktualizować ręcznie.
 
 **Zgłoszenia błędów (2.6.0).** Po nieudanym zadaniu możesz nacisnąć **Zgłoś problem**. Aplikacja najpierw pokazuje dokładny tekst: wersję aplikacji, system, procesor, GPU/VRAM i RAM, silnik, model i urządzenie, kod i powód błędu oraz ostatnie 200 linii dziennika, w których nazwy plików, ścieżki folderów i tekst napisów zastąpiono `<file>`, `<path>` i `<text>`. Nic nie jest wysyłane, dopóki nie naciśniesz **Wyślij deweloperowi** (jedno zgłoszenie naraz, najwyżej 10 dziennie); możesz też skopiować tekst lub otworzyć wypełnione zgłoszenie na GitHubie. Każde zgłoszenie jest wysyłane z losowym identyfikatorem instalacji, tym samym co w codziennych statystykach użycia, więc można je powiązać z danymi użycia tej instalacji. Serwer przechowuje zgłoszenie przez 30 dni, a do ograniczania liczby wysyłek tylko solony skrót adresu sieciowego (nigdy sam adres), przez dwa dni. Kopiowanie informacji diagnostycznych w Ustawienia > Informacje używa tego samego zasłaniania.
 
@@ -261,7 +261,7 @@ Klucze API korzystają z bezpiecznego magazynu systemu, gdy jest dostępny (zoba
 
 ### Prywatność: anonimowe statystyki użycia
 
-Przy włączonym **Wysyłaj anonimowe statystyki użycia** (domyślnie) pierwsze udane sprawdzenie aktualizacji każdego dnia UTC wysyła na serwer aktualizacji projektu te pola, tę samą listę, którą pokazuje ekran ustawień:
+Przy włączonym **Wysyłaj anonimowe statystyki użycia** (domyślnie wyłączone) pierwsze udane sprawdzenie aktualizacji każdego dnia UTC wysyła na serwer aktualizacji projektu te pola, tę samą listę, którą pokazuje ekran ustawień:
 
 - wersję aplikacji, język interfejsu i identyfikator instalacji: losową liczbę utworzoną na tym komputerze, niezwiązaną z nazwiskiem, kontem ani sprzętem
 - rodzaj karty graficznej (NVIDIA, AMD, Intel, brak); dla NVIDIA pamięć zaokrągloną w dół do progu (np. 6 lub 8 GB) i generację (np. Ada dla serii 40, Blackwell dla serii 50)
@@ -274,7 +274,7 @@ Przy włączonym **Wysyłaj anonimowe statystyki użycia** (domyślnie) pierwsze
 
 Nigdy nie są wysyłane: nazwy plików, ścieżki folderów, treść dźwięku i napisów, klucze API, podpowiedzi, nazwy modeli w chmurze, dokładny model karty graficznej ani sam adres IP. Serwer widzi adres tylko po to, by ograniczyć, jak często jedna sieć może wysyłać, przechowuje w tym celu jedynie jego skrót z kluczem i usuwa go po dwóch dniach.
 
-Aby to wyłączyć, odznacz **Wysyłaj anonimowe statystyki użycia** w **Ustawienia → Aktualizacje i prywatność**. Sprawdzanie aktualizacji działa dalej, bezpośrednio w GitHubie bez identyfikatora.
+Kontroluje to **Wysyłaj anonimowe statystyki użycia** w **Ustawienia → Aktualizacje i prywatność**; gdy jest wyłączone, nic nie jest zapisywane, a sprawdzanie aktualizacji odbywa się bezpośrednio w GitHubie bez identyfikatora.
 
 Wybrane przez ciebie internetowe silniki tłumaczeń (DeepL, OpenAI, Gemini, Claude, MyMemory lub własny dostawca) otrzymują tekst napisów bezpośrednio z twojego komputera, na własnych warunkach i według własnej polityki prywatności; tekst nie przechodzi przez serwer projektu. Lokalny tłumacz niczego nie wysyła.
 

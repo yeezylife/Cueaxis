@@ -1386,8 +1386,8 @@ function showSettingsView(category, loadApiKeys = () => window.electronAPI.loadA
           setValue('claudeBaseUrl', res.keys.claudeBaseUrl);
           // 저장된 값이 없으면 기본 프롬프트를 보여 준다 (적용은 동일).
           setValue('translationPrompt', res.keys.translationPrompt || cachedDefaultPrompt);
-          document.getElementById('autoUpdateCheckbox').checked = res.keys.autoDownloadUpdates !== false;
-          document.getElementById('usageStatsCheckbox').checked = res.keys.usageStats !== false;
+          document.getElementById('autoUpdateCheckbox').checked = res.keys.autoDownloadUpdates === true;
+          document.getElementById('usageStatsCheckbox').checked = res.keys.usageStats === true;
           document.getElementById('showTimeLeftCheckbox').checked = res.keys.showTimeLeft !== false;
           renderCustomProviders(res.keys.customProviders || []);
           updateProviderTabBadges();

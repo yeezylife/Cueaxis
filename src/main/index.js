@@ -291,7 +291,7 @@ app.whenReady().then(async () => {
   // 로컬 번역(CUDA)이 처음 초기화되기 전에 저장된 GPU 지정을 적용한다.
   try {
     // The translator was built when this module loaded, before `ready`; on Windows safeStorage cannot decrypt until
-    // then, so it held the defaults (statistics and update download on, no API keys). Read the saved settings again.
+    // then, so it held the defaults (statistics and automatic updates off, no API keys). Read the saved settings again.
     transcription.translator.apiKeys = transcription.translator.loadApiKeys();
     transcription.applyGpuSelection(transcription.translator.apiKeys?.selectedDevice);
   } catch (error) {

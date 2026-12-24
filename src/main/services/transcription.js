@@ -4828,7 +4828,7 @@ async function extractSingleFile(filePath, model, language, device, srtOutputOve
     }
     recordAccuracy(extractionTimeLeft, {
       userDataDir: app.getPath('userData'),
-      statsOn: settings.usageStats !== false,
+      statsOn: settings.usageStats === true,
       log: (line) => sendToRenderer('output-update', line),
     });
     return srtPath;

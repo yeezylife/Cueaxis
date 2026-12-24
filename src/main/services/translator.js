@@ -572,8 +572,11 @@ class EnhancedSubtitleTranslator {
       selectedDevice: config.selectedDevice || '',
       selectedTranslation: config.selectedTranslation === 'chatgpt-nano' ? 'chatgpt' : config.selectedTranslation || '',
       selectedTargetLanguage: config.selectedTargetLanguage || '',
-      autoDownloadUpdates: config.autoDownloadUpdates !== false,
-      usageStats: config.usageStats !== false,
+      // Automatic updates (the startup check and the download) are opt-in: only an explicit
+      // true enables them, so new installs never check or download on their own.
+      autoDownloadUpdates: config.autoDownloadUpdates === true,
+      // Anonymous usage statistics are opt-in too: only an explicit true records or sends anything.
+      usageStats: config.usageStats === true,
       showTimeLeft: config.showTimeLeft !== false,
     };
   }
@@ -610,8 +613,8 @@ class EnhancedSubtitleTranslator {
       uiLanguage: '',
       firstRunDone: false,
       firstRunWizard: null,
-      autoDownloadUpdates: true,
-      usageStats: true,
+      autoDownloadUpdates: false,
+      usageStats: false,
       showTimeLeft: true,
     };
   }

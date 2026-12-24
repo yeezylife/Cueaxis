@@ -453,7 +453,7 @@ function registerTranslationHandlers(ipcMain, translator) {
       };
       recordAccuracy(timeLeft, {
         userDataDir: require('electron').app?.getPath('userData'),
-        statsOn: settings.usageStats !== false,
+        statsOn: settings.usageStats === true,
         log: (line) => !event.sender.isDestroyed() && event.sender.send(C.OUTPUT_UPDATE, line),
       });
       if (!nothingToAdd) send({ stage: 'completed', progress: 100, ...result });
