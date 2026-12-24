@@ -1,14 +1,18 @@
 name: Release
 
-# Triggered by pushing a version tag, e.g.:
+# Manual release workflow. Push a version tag first, e.g.:
 #   git tag v2.0.1 && git push origin v2.0.1
+# then run this workflow from the Actions tab and enter the tag as `tag`.
 # Builds the Windows portable app natively (no wine), zips it, and publishes
 # a GitHub Release with notes from release-notes/<tag>.md or CHANGELOG.md.
 
 on:
-  push:
-    tags:
-      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Version tag to release (e.g. v2.0.1); must match package.json'
+        required: true
+        type: string
 
 # 빌드 잡은 읽기 토큰만 갖는다(npm ci가 의존성 install 스크립트를 실행하므로).
 # 릴리스를 만드는 쓰기 토큰은 저장소 코드를 실행하지 않는 publish 잡에만 준다.
@@ -39,7 +43,7 @@ jobs:
         env:
           # git 태그명에는 따옴표·백틱·$() 등이 허용되므로 ref_name을 스크립트에
           # 직접 삽입하지 않고 env로 건넨다(GitHub 보안 하드닝 가이드).
-          TAG_NAME: ${{ github.ref_name }}
+          TAG_NAME: ${{ inputs.tag }}
         run: |
           $tag = $env:TAG_NAME
           $pkg = node -p "require('./package.json').version"
@@ -205,7 +209,7 @@ jobs:
       - name: Package portable zip
         shell: pwsh
         env:
-          TAG_NAME: ${{ github.ref_name }}
+          TAG_NAME: ${{ inputs.tag }}
         run: |
           $zip = "dist2/Cueaxis-${env:TAG_NAME}-win-x64.zip"
           if (-not (Test-Path "dist2/win-unpacked")) { throw "dist2/win-unpacked not found - build failed?" }
@@ -229,7 +233,7 @@ jobs:
       - name: Verify packaged zip layout
         shell: pwsh
         env:
-          TAG_NAME: ${{ github.ref_name }}
+          TAG_NAME: ${{ inputs.tag }}
         run: |
           $zip = "dist2/Cueaxis-${env:TAG_NAME}-win-x64.zip"
           if (-not (Test-Path $zip)) { throw "zip not found: $zip" }
@@ -298,7 +302,7 @@ jobs:
       - name: Create zip checksum
         shell: pwsh
         env:
-          TAG_NAME: ${{ github.ref_name }}
+          TAG_NAME: ${{ inputs.tag }}
         run: |
           $zip = "dist2/Cueaxis-${env:TAG_NAME}-win-x64.zip"
           if (-not (Test-Path $zip)) { throw "zip not found: $zip" }
@@ -318,7 +322,7 @@ jobs:
       - name: Build and verify the CUDA pack
         shell: pwsh
         env:
-          TAG_NAME: ${{ github.ref_name }}
+          TAG_NAME: ${{ inputs.tag }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
@@ -343,7 +347,7 @@ jobs:
 
       - name: Build release notes
         env:
-          TAG_NAME: ${{ github.ref_name }}
+          TAG_NAME: ${{ inputs.tag }}
         run: node scripts/release-notes.js "$env:TAG_NAME"
 
       - name: Upload release files for the publish job
@@ -351,10 +355,10 @@ jobs:
         with:
           name: release-files
           path: |
-            dist2/Cueaxis-${{ github.ref_name }}-win-x64.zip
-            dist2/Cueaxis-${{ github.ref_name }}-win-x64.zip.sha256
-            dist2/Cueaxis-${{ github.ref_name }}-win-x64.zip.files.json
-            dist2/Cueaxis-${{ github.ref_name }}-win-x64.exe.bin
+            dist2/Cueaxis-${{ inputs.tag }}-win-x64.zip
+            dist2/Cueaxis-${{ inputs.tag }}-win-x64.zip.sha256
+            dist2/Cueaxis-${{ inputs.tag }}-win-x64.zip.files.json
+            dist2/Cueaxis-${{ inputs.tag }}-win-x64.exe.bin
             dist2/Cueaxis-cuda-pack-*.zip
             dist2/Cueaxis-cuda-pack-*.zip.sha256
             RELEASE_BODY.md
@@ -380,7 +384,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG_NAME: ${{ github.ref_name }}
+          TAG_NAME: ${{ inputs.tag }}
         run: |
           $zip = "release-files/dist2/Cueaxis-$env:TAG_NAME-win-x64.zip"
           $checksum = "$zip.sha256"

@@ -1,0 +1,195 @@
+name: Windows Build
+
+# Builds the Windows x64 portable zip and keeps it as a workflow artifact.
+# Manual only and never creates or publishes a GitHub Release.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-zip:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # zizmor: ignore[cache-poisoning] v4 cache disabled below
+        with:
+          node-version: '22'
+          cache: '' # build artifacts must never restore a writable dependency cache
+
+      - name: Resolve artifact version
+        id: version
+        shell: pwsh
+        run: |
+          $version = node -p "require('./package.json').version"
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($version)) {
+            throw "Could not read package.json version"
+          }
+          $tag = "v$($version.Trim())"
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Building $tag"
+
+      # postinstall.js downloads the prebuilt whisper.cpp (whisper-cli.exe).
+      # GITHUB_TOKEN raises the GitHub API rate limit used during that fetch.
+      - name: Install dependencies
+        run: npm ci
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Sanity-check whisper-cpp download
+        shell: pwsh
+        run: |
+          # src/main/services/transcription.js always falls back to whisper-cpp/whisper-cli.exe, so the
+          # top-level binary is mandatory; cpu/ is an optional CUDA fallback.
+          # Each binary needs whisper.dll beside it or spawn() fails as ENOENT.
+          $required = @(
+            "whisper-cpp/whisper-cli.exe", "whisper-cpp/whisper.dll",
+            "whisper-cpp/vulkan/whisper-cli.exe", "whisper-cpp/vulkan/ggml-vulkan.dll",
+            "whisper-cpp/vulkan/ggml.dll", "whisper-cpp/vulkan/ggml-base.dll", "whisper-cpp/vulkan/ggml-cpu.dll"
+          )
+          $missing = $required | Where-Object { -not (Test-Path $_) }
+          if ($missing) {
+            Write-Error "Missing required whisper.cpp files ($($missing -join ', ')) - postinstall download failed; aborting build"
+            Get-ChildItem -Recurse whisper-cpp -ErrorAction SilentlyContinue | Select-Object FullName
+            exit 1
+          }
+          if (Test-Path "whisper-cpp/cpu/whisper-cli.exe") {
+            if (-not (Test-Path "whisper-cpp/cpu/whisper.dll")) {
+              Write-Error "whisper-cpp/cpu/whisper-cli.exe ships without cpu/whisper.dll; aborting build"
+              exit 1
+            }
+          }
+          # postinstall이 실패 흔적(install-failed.txt)을 남겼으면 abort.
+          if (Test-Path "whisper-cpp/install-failed.txt") {
+            Write-Error "postinstall recorded a failure (whisper-cpp/install-failed.txt); aborting build"
+            Get-Content "whisper-cpp/install-failed.txt"
+            exit 1
+          }
+
+      - name: Build Windows app (electron-builder, dir target)
+        run: npm run build-win -- --publish never
+
+      - name: Package portable zip
+        shell: pwsh
+        env:
+          TAG_NAME: ${{ steps.version.outputs.tag }}
+        run: |
+          $zip = "dist2/Cueaxis-${env:TAG_NAME}-win-x64.zip"
+          if (-not (Test-Path "dist2/win-unpacked")) { throw "dist2/win-unpacked not found - build failed?" }
+          # Maximum deflate via the 7za that electron-builder already ships: ~2.7% smaller than the
+          # default PowerShell zip, and the in-app updater (tar.exe) extracts it identically.
+          $sevenZip = (Resolve-Path "node_modules/7zip-bin/win/x64/7za.exe").Path
+          $zipPath = Join-Path (Get-Location).Path $zip
+          if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+          Push-Location "dist2/win-unpacked"
+          & $sevenZip a -tzip -mm=Deflate -mx=9 -mmt=on $zipPath "*"
+          $sevenZipExit = $LASTEXITCODE
+          Pop-Location
+          if ($sevenZipExit -ne 0) { throw "7za failed with exit code $sevenZipExit" }
+          Write-Host "Created $zip ($((Get-Item $zip).Length) bytes)"
+          # The partial update's file list (<zip>.files.json) and the raw exe (<zip base>.exe.bin): the app
+          # downloads only the files and exe blocks that changed. Every zip entry is checked against the folder.
+          node scripts/update-manifest.js dist2/win-unpacked $zip
+          if ($LASTEXITCODE -ne 0) { throw "update-manifest failed" }
+
+      # Verify shared CUDA runtime and both backends in the built archive.
+      - name: Verify packaged zip layout
+        shell: pwsh
+        env:
+          TAG_NAME: ${{ steps.version.outputs.tag }}
+        run: |
+          $zip = "dist2/Cueaxis-${env:TAG_NAME}-win-x64.zip"
+          if (-not (Test-Path $zip)) { throw "zip not found: $zip" }
+          # GitHub release assets must be under 2 GiB.
+          $zipBytes = (Get-Item $zip).Length
+          if ($zipBytes -ge 2147483648) { throw "zip is $zipBytes bytes (limit 2 GiB)" }
+          $checkDir = "$env:RUNNER_TEMP/zip-layout-check"
+          if (Test-Path $checkDir) { Remove-Item $checkDir -Recurse -Force }
+          Expand-Archive -Path $zip -DestinationPath $checkDir -Force
+          $required = @(
+            "resources/app.asar",
+            "resources/LICENSE",
+            "resources/THIRD_PARTY_NOTICES.md",
+            "resources/nya.wav",
+            "resources/app.asar.unpacked/node_modules/ffmpeg-static/ffmpeg.exe",
+            "resources/whisper-cpp/vulkan/whisper-cli.exe",
+            "resources/whisper-cpp/vulkan/ggml-vulkan.dll",
+            "resources/whisper-cpp/whisper-vad-speech-segments.exe",
+            "resources/whisper-cpp/ggml-silero-v5.1.2.bin",
+            "resources/whisper-cpp/ggml-silero-v6.2.0.bin",
+            # The CUDA pack is a separate asset; the app zip must still run on CPU and Vulkan by itself.
+            "resources/whisper-cpp/whisper-cli.exe",
+            "resources/whisper-cpp/cpu/whisper-cli.exe",
+            "resources/whisper-cpp/whisper.dll",
+            "resources/app.asar.unpacked/node_modules/@node-llama-cpp/win-x64/bins/win-x64/llama-addon.node",
+            "resources/app.asar.unpacked/node_modules/@node-llama-cpp/win-x64-vulkan/bins/win-x64-vulkan/llama-addon.node"
+          )
+          $missing = $required | Where-Object { -not (Test-Path (Join-Path $checkDir $_)) }
+          if ($missing) {
+            Write-Error "Packaged zip is missing required entries ($($missing -join ', ')); aborting build"
+            exit 1
+          }
+          # Size cuts: source bundle, unused NVRTC/NVBLAS, extra locales, and the whole NVIDIA CUDA pack
+          # (downloaded on demand; scripts/build-cuda-pack.js packs exactly those files).
+          $res = "resources/app.asar.unpacked/node_modules"
+          $unwanted = @(
+            "$res/node-llama-cpp/llama/gitRelease.bundle",
+            "$res/@node-llama-cpp/win-x64-cuda",
+            "$res/@node-llama-cpp/win-x64-cuda-ext",
+            "resources/whisper-cpp/ggml-cuda.dll",
+            "resources/whisper-cpp/cublas64_12.dll",
+            "resources/whisper-cpp/cublasLt64_12.dll",
+            "resources/whisper-cpp/cudart64_12.dll",
+            "resources/whisper-cpp/nvrtc64_120_0.dll",
+            "resources/whisper-cpp/nvrtc-builtins64_124.dll",
+            "resources/whisper-cpp/nvblas64_12.dll"
+          ) | Where-Object { Test-Path (Join-Path $checkDir $_) }
+          if ($unwanted) {
+            throw "Zip contains files that must not ship: $($unwanted -join ', ')"
+          }
+          $localeDir = Join-Path $checkDir "locales"
+          $locales = @(Get-ChildItem -LiteralPath $localeDir -Filter *.pak |
+            ForEach-Object { $_.BaseName } | Sort-Object)
+          if (($locales -join ",") -ne "en-US,ja,ko,pl,zh-CN") {
+            throw "Unexpected Chromium locales: $($locales -join ',')"
+          }
+          foreach ($dll in @("cublas64_12.dll", "cublasLt64_12.dll", "ggml-cuda.dll", "cudart64_12.dll")) {
+            $copies = @(Get-ChildItem -LiteralPath $checkDir -Recurse -File -Filter $dll)
+            if ($copies.Count -ne 0) {
+              throw "$dll belongs to the CUDA pack but is in the app zip ($($copies.Count) copies)"
+            }
+          }
+          Write-Host "Packaged zip layout OK ($($required.Count) required entries present)"
+
+      - name: Create zip checksum
+        shell: pwsh
+        env:
+          TAG_NAME: ${{ steps.version.outputs.tag }}
+        run: |
+          $zip = "dist2/Cueaxis-${env:TAG_NAME}-win-x64.zip"
+          if (-not (Test-Path $zip)) { throw "zip not found: $zip" }
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          # Linux sha256sum -c 호환: BOM 없는 UTF-8 + LF 한 줄을 명시 기록한다.
+          $sumsPath = Join-Path (Get-Location).Path "$zip.sha256"
+          [IO.File]::WriteAllText($sumsPath, "$hash  $(Split-Path $zip -Leaf)`n", [System.Text.UTF8Encoding]::new($false))
+          Write-Host "Wrote $zip.sha256 -> $(Get-Content "$zip.sha256")"
+
+      - name: Upload Windows zip
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: cueaxis-windows-x64
+          path: |
+            dist2/Cueaxis-${{ steps.version.outputs.tag }}-win-x64.zip
+            dist2/Cueaxis-${{ steps.version.outputs.tag }}-win-x64.zip.sha256
+          if-no-files-found: error
+          compression-level: 0 # the zip is already compressed
+          retention-days: 14
