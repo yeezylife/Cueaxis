@@ -203,6 +203,28 @@ async function run() {
             `unknown id ${String(unknown)}: default`
           );
         }
+        // The Models page's custom local prompts round-trip; an invalid stored template (no
+        // {{text}}) and an over-long one fall back to the built-in default ('').
+        assert.strictEqual(translator.loadApiKeys().localPromptHyMt3, '', 'no custom prompt: default runs');
+        assert.ok(
+          translator.saveApiKeys({
+            localPromptHyMt3: 'Casual {{targetLang}}.\n\n{{text}}',
+            localPromptQwenJa2Zh: '只输出简体中文。',
+          })
+        );
+        assert.strictEqual(translator.apiKeys.localPromptHyMt3, 'Casual {{targetLang}}.\n\n{{text}}');
+        assert.strictEqual(translator.loadApiKeys().localPromptQwenJa2Zh, '只输出简体中文。');
+        assert.ok(translator.saveApiKeys({ selectedLanguage: 'ko' }));
+        assert.strictEqual(
+          translator.loadApiKeys().localPromptHyMt3,
+          'Casual {{targetLang}}.\n\n{{text}}',
+          'saving other fields must keep the prompts'
+        );
+        assert.ok(
+          translator.saveApiKeys({ localPromptHyMt3: 'no placeholder', localPromptQwenJa2Zh: 'x'.repeat(1001) })
+        );
+        assert.strictEqual(translator.loadApiKeys().localPromptHyMt3, '', 'invalid template: default runs');
+        assert.strictEqual(translator.loadApiKeys().localPromptQwenJa2Zh, '', 'over-long prompt: default runs');
       } finally {
         delete require.cache[translatorPath];
       }

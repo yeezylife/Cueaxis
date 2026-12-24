@@ -51,6 +51,8 @@ module.exports = Object.freeze({
   LOCAL_HY_MT2_FILES: 'local-hy-mt2-files',
   LOCAL_HY_MT2_DELETE: 'local-hy-mt2-delete',
   LOCAL_MODEL_PROGRESS: 'local-model-progress',
+  LOCAL_PROMPTS_GET: 'local-prompts-get',
+  LOCAL_PROMPTS_SAVE: 'local-prompts-save',
   PROGRESS_UPDATE: 'progress-update',
   OUTPUT_UPDATE: 'output-update',
   TRANSLATION_PROGRESS: 'translation-progress',

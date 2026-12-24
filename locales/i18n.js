@@ -99,6 +99,10 @@ const I18N = {
     errorModelIntegrity: '이 PC 번역 모델 파일이 손상되어 지웠어요. 다시 실행하면 새로 받아요.',
     errorLocalUnsupportedLanguage:
       '이 PC에서 하는 번역(Hy-MT3)은 {langs}를(을) 지원하지 않아요. 이 언어는 다른 번역 방식(GPT, Gemini, DeepL 등)을 골라 주세요. 나머지 언어는 그대로 번역돼요.',
+    errorLocalLanguagePair:
+      'Qwen3-4B-Ja2Zh는 일본어를 중국어로만 번역해요. {pair}는 지원하지 않아요. 이 언어 쌍은 Hy-MT3 모델이나 다른 번역 방식을 골라 주세요. 나머지 언어는 그대로 번역돼요.',
+    errorModelGated:
+      '이 모델은 Hugging Face에서 접근 승인이 필요해요: huggingface.co/{repo}에서 약관에 동의한 뒤 환경 변수 HF_TOKEN에 Hugging Face 토큰을 넣고 Cueaxis를 다시 시작해 주세요. 또는 그 페이지에서 {file}을 직접 받아 번역 모델 폴더(모델 페이지의 폴더 열기)에 넣어 주세요.',
     errorSrtPathMissing: '자막을 만든 뒤 SRT 파일 위치를 찾지 못했어요',
     errorEmptyTranslation:
       '번역 엔진이 일부 줄에 빈 결과를 돌려줘서 이 언어의 자막을 저장하지 못했어요. 다시 시도하거나 다른 번역 방식을 고르세요.',
@@ -167,6 +171,8 @@ const I18N = {
     geminiApiKeyPlaceholder: 'Gemini API 키를 입력하세요',
     localModelMt3_18bLabel: 'Hy-MT3 1.8B Q4, 빠름 (권장)',
     localModelMt3_18bQ8Label: 'Hy-MT3 1.8B Q8, 4GB 이상 GPU',
+    localModelQwenJa2ZhQ4Label: 'Qwen3-4B-Ja2Zh Q4, 일본어→중국어 전용 (4GB 이상 GPU)',
+    localModelQwenJa2ZhQ5Label: 'Qwen3-4B-Ja2Zh Q5, 일본어→중국어 전용 (4GB 이상 GPU)',
     localModelMt3_7bQ4Label: 'Hy-MT3 7B Q4, 고품질 (6GB GPU용)',
     localModelMt3_7bQ6Label: 'Hy-MT3 7B Q6, 고품질 (8GB 이상 GPU)',
     localModelMt3_7bQ8Label: 'Hy-MT3 7B Q8, 고정밀 (12GB 이상 GPU)',
@@ -278,6 +284,8 @@ const I18N = {
     modelNames: {
       'hy-mt-mt3-1.8b': 'Hy-MT3 1.8B Q4',
       'hy-mt-mt3-1.8b-q8': 'Hy-MT3 1.8B Q8',
+      'qwen3-4b-ja2zh-q4': 'Qwen3-4B-Ja2Zh Q4',
+      'qwen3-4b-ja2zh-q5': 'Qwen3-4B-Ja2Zh Q5',
       'hy-mt-mt3-7b-q4': 'Hy-MT3 7B Q4',
       'hy-mt-mt3-7b-q6': 'Hy-MT3 7B Q6',
       'hy-mt-mt3-7b-q8': 'Hy-MT3 7B Q8',
@@ -325,6 +333,14 @@ const I18N = {
     comboSelectTitle: '목록에서 선택',
     comboEmptyHint: '목록이 비어 있어요. ↻ 버튼으로 불러오세요.',
     resetPromptHint: '프롬프트를 잘못 고쳤을 때 기본값으로 되돌려요',
+    localPromptNoteHyMt3:
+      '모든 Hy-MT3 모델(1.8B, 7B, 30B)에 적용됩니다. {{targetLang}}은(는) 대상 언어 이름(Korean, Chinese 등)으로 바뀝니다. {{text}}는 자막 원문이며 정확히 한 번만 있어야 합니다. 묶음 번역에서는 구분 기호 지시를 앱이 자동으로 추가합니다. 수정하지 않은 동안 중국어 대상은 내장 중국어 템플릿을 쓰고, 사용자 프롬프트를 저장하면 모든 대상 언어에 그것을 씁니다. 최대 1000자(한국어, 중국어, 일본어는 약 520자).',
+    localPromptNoteQwenJa2Zh:
+      'Qwen3-Ja2Zh Q4와 Q5에 적용됩니다. Qwen3-Ja2Zh에 보내는 시스템 프롬프트입니다. 일본어 자막 원문은 다음 메시지로 자동 전송되므로 자리 표시자가 필요 없습니다. 최대 1000자(한국어, 중국어, 일본어는 약 520자).',
+    localPromptInvalidText: '프롬프트에는 {{text}}가 정확히 한 번 있어야 합니다.',
+    localPromptEmpty: '프롬프트를 비울 수 없습니다. 기본값을 쓰려면 “기본 프롬프트로 되돌리기”를 누른 뒤 저장하세요.',
+    localPromptTooLong:
+      '프롬프트가 너무 깁니다. 최대 1000자, 한국어, 중국어, 일본어는 약 520자까지예요(모델 컨텍스트 한계).',
     modelSelectNames: {
       'large-v3-turbo': 'large-v3-turbo (1.6GB), 추천',
       'cohere-2': 'Cohere Transcribe 2 (1.5GB)',
@@ -557,6 +573,10 @@ const I18N = {
     modelGroupBalanced: '균형',
     modelGroupAccurate: '정확하게',
     modelGroupHigh: '고성능',
+    modelGroupJaZh: '일본어 → 중국어 전용',
+    familyJaZhNote:
+      '일본어 자막을 중국어로 옮기는 데 특화된 모델이에요. 다른 언어 쌍은 거부돼요. 다운로드는 Hugging Face 승인이 필요해요(약관 동의 후 HF_TOKEN 설정). GGUF를 모델 폴더에 직접 넣어도 돼요',
+    specialistQualityNote: '일본어→중국어 전용 모델, 대략적인 추정이며 Hy-MT3 벤치마크로는 측정되지 않았어요',
     modelGetBtn: '받기',
     modelFitGood: '이 PC에 잘 맞아요',
     modelFitNeedNvidia: 'NVIDIA 그래픽카드가 필요해요',
@@ -949,6 +969,10 @@ const I18N = {
       'The local translation model file was corrupted and has been removed. Run again to download it fresh.',
     errorLocalUnsupportedLanguage:
       'Local translation does not support {langs}. Choose another translation engine (such as GPT, Gemini or DeepL) for that language. Other selected languages are translated normally.',
+    errorLocalLanguagePair:
+      'Qwen3-4B-Ja2Zh translates Japanese into Chinese only, not {pair}. Choose a Hy-MT3 model or another translation engine for that pair. Other selected languages are translated normally.',
+    errorModelGated:
+      "This model is behind Hugging Face's gate: open huggingface.co/{repo}, accept its terms, then set the HF_TOKEN environment variable to a Hugging Face token and restart Cueaxis. Or download {file} there yourself and put it in the translation models folder (Models page, Open folder).",
     errorSrtPathMissing: 'SRT file path missing after extraction',
     errorEmptyTranslation:
       'The translation engine returned no text for some lines, so the subtitles in this language were not saved. Try again or pick another translation method.',
@@ -1017,6 +1041,8 @@ const I18N = {
     geminiApiKeyPlaceholder: 'Enter Gemini API key',
     localModelMt3_18bLabel: 'Hy-MT3 1.8B Q4, Fast (recommended)',
     localModelMt3_18bQ8Label: 'Hy-MT3 1.8B Q8, 4 GB+ GPU',
+    localModelQwenJa2ZhQ4Label: 'Qwen3-4B-Ja2Zh Q4, Japanese→Chinese only (4 GB+ GPU)',
+    localModelQwenJa2ZhQ5Label: 'Qwen3-4B-Ja2Zh Q5, Japanese→Chinese only (4 GB+ GPU)',
     localModelMt3_7bQ4Label: 'Hy-MT3 7B Q4, High quality (6 GB GPU)',
     localModelMt3_7bQ6Label: 'Hy-MT3 7B Q6, High quality (8 GB+ GPU)',
     localModelMt3_7bQ8Label: 'Hy-MT3 7B Q8, High precision (12 GB+ GPU)',
@@ -1128,6 +1154,8 @@ const I18N = {
     modelNames: {
       'hy-mt-mt3-1.8b': 'Hy-MT3 1.8B Q4',
       'hy-mt-mt3-1.8b-q8': 'Hy-MT3 1.8B Q8',
+      'qwen3-4b-ja2zh-q4': 'Qwen3-4B-Ja2Zh Q4',
+      'qwen3-4b-ja2zh-q5': 'Qwen3-4B-Ja2Zh Q5',
       'hy-mt-mt3-7b-q4': 'Hy-MT3 7B Q4',
       'hy-mt-mt3-7b-q6': 'Hy-MT3 7B Q6',
       'hy-mt-mt3-7b-q8': 'Hy-MT3 7B Q8',
@@ -1176,6 +1204,14 @@ const I18N = {
     comboSelectTitle: 'Select from list',
     comboEmptyHint: 'List is empty. Use the ↻ button to load it.',
     resetPromptHint: 'Restores the default prompt if you made a mistake',
+    localPromptNoteHyMt3:
+      'Applies to every Hy-MT3 model (1.8B, 7B and 30B). {{targetLang}} is replaced with the target language name (e.g. Korean, Chinese). {{text}} is the subtitle line and must appear exactly once. For grouped cues the app adds the delimiter instruction itself. While unmodified, Chinese targets use the built-in Chinese template; once you save a custom prompt it is used for every target language. Max 1000 characters (about 520 for Chinese, Japanese or Korean text).',
+    localPromptNoteQwenJa2Zh:
+      'Applies to Qwen3-Ja2Zh Q4 and Q5. This is the system prompt sent to Qwen3-Ja2Zh. The Japanese subtitle line is sent automatically as the next message, so no placeholder is needed. Max 1000 characters (about 520 for Chinese, Japanese or Korean text).',
+    localPromptInvalidText: 'The prompt must contain {{text}} exactly once.',
+    localPromptEmpty: 'The prompt cannot be empty. To use the default, choose “Restore default prompt”, then Save.',
+    localPromptTooLong:
+      "The prompt is too long: at most 1000 characters, and about 520 for Chinese, Japanese or Korean text (the model's context budget).",
     modelSelectNames: {
       'large-v3-turbo': 'large-v3-turbo (1.6GB), Recommended',
       'cohere-2': 'Cohere Transcribe 2 (1.5GB)',
@@ -1410,6 +1446,11 @@ const I18N = {
     modelGroupBalanced: 'Balanced',
     modelGroupAccurate: 'Accurate',
     modelGroupHigh: 'High capacity',
+    modelGroupJaZh: 'Japanese → Chinese only',
+    familyJaZhNote:
+      'Fine-tuned for Japanese subtitles into Chinese; other language pairs are refused. Its download is gated on Hugging Face (accept the terms, then set HF_TOKEN), or place the GGUF in the models folder yourself',
+    specialistQualityNote:
+      'A specialist for Japanese into Chinese; rough estimate, not measured on the Hy-MT3 benchmark',
     modelGetBtn: 'Get',
     modelFitGood: 'Fits this PC well',
     modelFitNeedNvidia: 'Needs an NVIDIA graphics card',
@@ -1813,6 +1854,10 @@ const I18N = {
       'ローカル翻訳モデルのファイルが破損していたため削除しました。もう一度実行するとモデルを再ダウンロードします。',
     errorLocalUnsupportedLanguage:
       'ローカル翻訳は{langs}に対応していません。この言語には別の翻訳エンジン(GPT、Gemini、DeepLなど)を選んでください。ほかの選択した言語は通常どおり翻訳されます。',
+    errorLocalLanguagePair:
+      'Qwen3-4B-Ja2Zhは日本語を中国語に訳す専用で、{pair}には対応していません。この言語ペアにはHy-MT3モデルか別の翻訳エンジンを選んでください。ほかの選択した言語は通常どおり翻訳されます。',
+    errorModelGated:
+      'このモデルはHugging Faceでアクセス承認が必要です。huggingface.co/{repo}で規約に同意し、環境変数HF_TOKENにHugging Faceトークンを設定してCueaxisを再起動してください。または、そのページで{file}をダウンロードし、翻訳モデルフォルダー（モデルページの「フォルダーを開く」）に入れてください。',
     errorSrtPathMissing: '字幕抽出後にSRTファイルパスが見つかりません',
     errorEmptyTranslation:
       '翻訳エンジンが一部の行に空の結果を返したため、この言語の字幕を保存できませんでした。もう一度試すか、別の翻訳方式を選んでください。',
@@ -1881,6 +1926,8 @@ const I18N = {
     geminiApiKeyPlaceholder: 'Gemini API キーを入力',
     localModelMt3_18bLabel: 'Hy-MT3 1.8B Q4、高速（推奨）',
     localModelMt3_18bQ8Label: 'Hy-MT3 1.8B Q8, 4GB以上のGPU',
+    localModelQwenJa2ZhQ4Label: 'Qwen3-4B-Ja2Zh Q4、日本語→中国語専用（4GB以上のGPU）',
+    localModelQwenJa2ZhQ5Label: 'Qwen3-4B-Ja2Zh Q5、日本語→中国語専用（4GB以上のGPU）',
     localModelMt3_7bQ4Label: 'Hy-MT3 7B Q4、高品質（6GB GPU向け）',
     localModelMt3_7bQ6Label: 'Hy-MT3 7B Q6、高品質（8GB以上のGPU）',
     localModelMt3_7bQ8Label: 'Hy-MT3 7B Q8、高精度（12GB以上のGPU）',
@@ -1992,6 +2039,8 @@ const I18N = {
     modelNames: {
       'hy-mt-mt3-1.8b': 'Hy-MT3 1.8B Q4',
       'hy-mt-mt3-1.8b-q8': 'Hy-MT3 1.8B Q8',
+      'qwen3-4b-ja2zh-q4': 'Qwen3-4B-Ja2Zh Q4',
+      'qwen3-4b-ja2zh-q5': 'Qwen3-4B-Ja2Zh Q5',
       'hy-mt-mt3-7b-q4': 'Hy-MT3 7B Q4',
       'hy-mt-mt3-7b-q6': 'Hy-MT3 7B Q6',
       'hy-mt-mt3-7b-q8': 'Hy-MT3 7B Q8',
@@ -2039,6 +2088,15 @@ const I18N = {
     comboSelectTitle: 'リストから選択',
     comboEmptyHint: 'リストが空です。↻ ボタンで読み込んでください。',
     resetPromptHint: 'プロンプトを間違えて編集したとき、デフォルトに戻します',
+    localPromptNoteHyMt3:
+      'すべての Hy-MT3 モデル（1.8B、7B、30B）に適用されます。{{targetLang}} は対象言語名（Korean、Chinese など）に置き換わります。{{text}} は字幕の原文で、ちょうど1回だけ含めてください。グループ翻訳では区切り記号の指示をアプリが自動で追加します。未変更の間、中国語が対象の場合は内蔵の中国語テンプレートを使い、カスタムプロンプトを保存するとすべての対象言語でそれを使います。最大1000文字（日本語、中国語、韓国語は約520文字）。',
+    localPromptNoteQwenJa2Zh:
+      'Qwen3-Ja2Zh Q4 と Q5 に適用されます。Qwen3-Ja2Zh に送るシステムプロンプトです。日本語の字幕原文は次のメッセージとして自動で送られるため、プレースホルダーは不要です。最大1000文字（日本語、中国語、韓国語は約520文字）。',
+    localPromptInvalidText: 'プロンプトには {{text}} をちょうど1回含めてください。',
+    localPromptEmpty:
+      'プロンプトは空にできません。デフォルトを使う場合は「デフォルトのプロンプトに戻す」を押してから保存してください。',
+    localPromptTooLong:
+      'プロンプトが長すぎます。最大1000文字、日本語、中国語、韓国語では約520文字までです（モデルのコンテキスト上限のため）。',
     modelSelectNames: {
       'large-v3-turbo': 'large-v3-turbo (1.6GB)、推奨',
       'cohere-2': 'Cohere Transcribe 2 (1.5GB)',
@@ -2273,6 +2331,10 @@ const I18N = {
     modelGroupBalanced: 'バランス',
     modelGroupAccurate: '高精度',
     modelGroupHigh: '高性能',
+    modelGroupJaZh: '日本語 → 中国語専用',
+    familyJaZhNote:
+      '日本語字幕を中国語に訳すことに特化したモデルです。ほかの言語ペアは拒否されます。ダウンロードにはHugging Faceの承認が必要です（規約に同意してHF_TOKENを設定）。GGUFをモデルフォルダーに自分で入れてもかまいません',
+    specialistQualityNote: '日本語→中国語の専用モデル。大まかな目安で、Hy-MT3のベンチマークでは測定されていません',
     modelGetBtn: '取得',
     modelFitGood: 'このPCに合っています',
     modelFitNeedNvidia: 'NVIDIAのグラフィックカードが必要です',
@@ -2657,6 +2719,10 @@ const I18N = {
     errorModelIntegrity: '本地翻译模型文件已损坏，已将其删除。再次运行将重新下载模型。',
     errorLocalUnsupportedLanguage:
       '本地翻译不支持{langs}。请为该语言选择其他翻译引擎（如 GPT、Gemini 或 DeepL）。其余所选语言将正常翻译。',
+    errorLocalLanguagePair:
+      'Qwen3-4B-Ja2Zh 只把日语翻译成中文，不支持{pair}。该语言对请选择 Hy-MT3 模型或其他翻译引擎。其余所选语言将正常翻译。',
+    errorModelGated:
+      '该模型在 Hugging Face 上需要先通过访问申请：打开 huggingface.co/{repo} 并接受其条款，然后把环境变量 HF_TOKEN 设为你的 Hugging Face 令牌并重启 Cueaxis。也可以在该页面自行下载 {file}，放入翻译模型文件夹（模型页的“打开文件夹”）。',
     errorSrtPathMissing: '字幕提取后未找到SRT文件路径',
     errorEmptyTranslation: '翻译引擎对部分行返回了空结果，因此未能保存该语言的字幕。请重试，或选择其他翻译方式。',
     errorApiQuotaExceeded: 'API配额超限 - 请稍后重试或使用其他翻译引擎',
@@ -2723,6 +2789,8 @@ const I18N = {
     geminiApiKeyPlaceholder: '输入 Gemini API 密钥',
     localModelMt3_18bLabel: 'Hy-MT3 1.8B Q4，快速（推荐）',
     localModelMt3_18bQ8Label: 'Hy-MT3 1.8B Q8, 4GB以上显卡',
+    localModelQwenJa2ZhQ4Label: 'Qwen3-4B-Ja2Zh Q4，仅日语→中文（4GB以上显卡）',
+    localModelQwenJa2ZhQ5Label: 'Qwen3-4B-Ja2Zh Q5，仅日语→中文（4GB以上显卡）',
     localModelMt3_7bQ4Label: 'Hy-MT3 7B Q4，高质量（6GB显卡）',
     localModelMt3_7bQ6Label: 'Hy-MT3 7B Q6，高质量（8GB以上显卡）',
     localModelMt3_7bQ8Label: 'Hy-MT3 7B Q8，高精度（12GB以上显卡）',
@@ -2829,6 +2897,8 @@ const I18N = {
     modelNames: {
       'hy-mt-mt3-1.8b': 'Hy-MT3 1.8B Q4',
       'hy-mt-mt3-1.8b-q8': 'Hy-MT3 1.8B Q8',
+      'qwen3-4b-ja2zh-q4': 'Qwen3-4B-Ja2Zh Q4',
+      'qwen3-4b-ja2zh-q5': 'Qwen3-4B-Ja2Zh Q5',
       'hy-mt-mt3-7b-q4': 'Hy-MT3 7B Q4',
       'hy-mt-mt3-7b-q6': 'Hy-MT3 7B Q6',
       'hy-mt-mt3-7b-q8': 'Hy-MT3 7B Q8',
@@ -2876,6 +2946,13 @@ const I18N = {
     comboSelectTitle: '从列表选择',
     comboEmptyHint: '列表为空，请用 ↻ 按钮加载。',
     resetPromptHint: '修改出错时恢复默认提示词',
+    localPromptNoteHyMt3:
+      '适用于全部 Hy-MT3 模型（1.8B、7B、30B）。{{targetLang}} 会替换为目标语言名称（如 Korean、Chinese），{{text}} 是字幕原文，必须保留且只能出现一次。分组翻译时程序会自动追加分隔符要求。未修改时，中文目标使用内置中文模板；保存自定义提示词后，所有目标语言统一使用它。最多 1000 字（中文约 520 字）。',
+    localPromptNoteQwenJa2Zh:
+      '适用于 Qwen3-Ja2Zh Q4 和 Q5。这是发送给 Qwen3-Ja2Zh 的系统提示词。日语字幕原文会自动作为下一条消息发送，不需要占位符。最多 1000 字（中文约 520 字）。',
+    localPromptInvalidText: '提示词必须包含且只能包含一个 {{text}}。',
+    localPromptEmpty: '提示词不能为空；想用默认提示词，请点「恢复默认提示词」后再保存。',
+    localPromptTooLong: '提示词太长：最多 1000 字，中文约 520 字（受模型上下文预算限制）。',
     modelSelectNames: {
       'large-v3-turbo': 'large-v3-turbo (1.6GB)，推荐',
       'cohere-2': 'Cohere Transcribe 2 (1.5GB)',
@@ -3105,6 +3182,10 @@ const I18N = {
     modelGroupBalanced: '均衡',
     modelGroupAccurate: '高精度',
     modelGroupHigh: '高性能',
+    modelGroupJaZh: '仅日语 → 中文',
+    familyJaZhNote:
+      '专为日语字幕译成中文微调；其他语言对会被拒绝。其下载在 Hugging Face 上受限（接受条款后设置 HF_TOKEN），也可以自行把 GGUF 放进模型文件夹',
+    specialistQualityNote: '日译中专用模型；粗略估计，未在 Hy-MT3 基准上测量',
     modelGetBtn: '获取',
     modelFitGood: '适合这台电脑',
     modelFitNeedNvidia: '需要 NVIDIA 显卡',
@@ -3494,6 +3575,10 @@ const I18N = {
       'Plik lokalnego modelu tłumaczenia był uszkodzony i został usunięty. Uruchom ponownie, aby pobrać go od nowa.',
     errorLocalUnsupportedLanguage:
       'Tłumaczenie lokalne nie obsługuje języka: {langs}. Dla tego języka wybierz inny silnik tłumaczenia (np. GPT, Gemini lub DeepL). Pozostałe wybrane języki zostaną przetłumaczone normalnie.',
+    errorLocalLanguagePair:
+      'Qwen3-4B-Ja2Zh tłumaczy tylko z japońskiego na chiński, nie {pair}. Dla tej pary wybierz model Hy-MT3 albo inny silnik tłumaczenia. Pozostałe wybrane języki zostaną przetłumaczone normalnie.',
+    errorModelGated:
+      'Ten model jest za bramką Hugging Face: otwórz huggingface.co/{repo}, zaakceptuj warunki, ustaw zmienną środowiskową HF_TOKEN na swój token Hugging Face i uruchom Cueaxis ponownie. Możesz też pobrać tam {file} samodzielnie i umieścić go w folderze modeli tłumaczenia (strona Modele, Otwórz folder).',
     errorSrtPathMissing: 'Nie znaleziono ścieżki pliku SRT po ekstrakcji',
     errorEmptyTranslation:
       'Silnik tłumaczenia nie zwrócił tekstu dla części wierszy, więc napisy w tym języku nie zostały zapisane. Spróbuj ponownie lub wybierz inną metodę tłumaczenia.',
@@ -3562,6 +3647,8 @@ const I18N = {
     geminiApiKeyPlaceholder: 'Wprowadź klucz API Gemini',
     localModelMt3_18bLabel: 'Hy-MT3 1.8B Q4, Szybko (zalecane)',
     localModelMt3_18bQ8Label: 'Hy-MT3 1.8B Q8, GPU 4 GB+',
+    localModelQwenJa2ZhQ4Label: 'Qwen3-4B-Ja2Zh Q4, tylko japoński→chiński (GPU 4 GB+)',
+    localModelQwenJa2ZhQ5Label: 'Qwen3-4B-Ja2Zh Q5, tylko japoński→chiński (GPU 4 GB+)',
     localModelMt3_7bQ4Label: 'Hy-MT3 7B Q4, Wysoka jakość (GPU 6 GB)',
     localModelMt3_7bQ6Label: 'Hy-MT3 7B Q6, Wysoka jakość (GPU 8 GB+)',
     localModelMt3_7bQ8Label: 'Hy-MT3 7B Q8, Wysoka precyzja (GPU 12 GB+)',
@@ -3674,6 +3761,8 @@ const I18N = {
     modelNames: {
       'hy-mt-mt3-1.8b': 'Hy-MT3 1.8B Q4',
       'hy-mt-mt3-1.8b-q8': 'Hy-MT3 1.8B Q8',
+      'qwen3-4b-ja2zh-q4': 'Qwen3-4B-Ja2Zh Q4',
+      'qwen3-4b-ja2zh-q5': 'Qwen3-4B-Ja2Zh Q5',
       'hy-mt-mt3-7b-q4': 'Hy-MT3 7B Q4',
       'hy-mt-mt3-7b-q6': 'Hy-MT3 7B Q6',
       'hy-mt-mt3-7b-q8': 'Hy-MT3 7B Q8',
@@ -3721,6 +3810,15 @@ const I18N = {
     comboSelectTitle: 'Wybierz z listy',
     comboEmptyHint: 'Lista jest pusta. Użyj przycisku ↻, aby ją wczytać.',
     resetPromptHint: 'Przywraca domyślny prompt po błędnej edycji',
+    localPromptNoteHyMt3:
+      'Dotyczy wszystkich modeli Hy-MT3 (1.8B, 7B i 30B). {{targetLang}} jest zastępowane nazwą języka docelowego (np. Korean, Chinese). {{text}} to linia napisów i musi wystąpić dokładnie raz. Przy tłumaczeniu grupowym aplikacja sama dodaje instrukcję o separatorach. Bez zmian cele chińskie używają wbudowanego chińskiego szablonu; po zapisaniu własnego promptu jest on używany dla każdego języka docelowego. Maks. 1000 znaków (ok. 520 dla tekstu chińskiego, japońskiego lub koreańskiego).',
+    localPromptNoteQwenJa2Zh:
+      'Dotyczy Qwen3-Ja2Zh Q4 i Q5. To jest prompt systemowy wysyłany do Qwen3-Ja2Zh. Japońska linia napisów jest wysyłana automatycznie jako następna wiadomość, więc nie potrzeba symbolu zastępczego. Maks. 1000 znaków (ok. 520 dla tekstu chińskiego, japońskiego lub koreańskiego).',
+    localPromptInvalidText: 'Prompt musi zawierać {{text}} dokładnie raz.',
+    localPromptEmpty:
+      'Prompt nie może być pusty. Aby użyć domyślnego, wybierz „Przywróć domyślny prompt”, a potem Zapisz.',
+    localPromptTooLong:
+      'Prompt jest za długi: maks. 1000 znaków, a dla tekstu chińskiego, japońskiego lub koreańskiego ok. 520 znaków (limit kontekstu modelu).',
     modelSelectNames: {
       'large-v3-turbo': 'large-v3-turbo (1.6GB), Zalecany',
       'cohere-2': 'Cohere Transcribe 2 (1.5GB)',
@@ -3958,6 +4056,10 @@ const I18N = {
     modelGroupBalanced: 'Zrównoważone',
     modelGroupAccurate: 'Dokładne',
     modelGroupHigh: 'Wysoka wydajność',
+    modelGroupJaZh: 'Tylko japoński → chiński',
+    familyJaZhNote:
+      'Dostrojony do japońskich napisów na chiński; inne pary języków są odrzucane. Pobieranie jest ograniczone na Hugging Face (zaakceptuj warunki i ustaw HF_TOKEN) albo umieść plik GGUF w folderze modeli samodzielnie',
+    specialistQualityNote: 'Specjalista od japońskiego na chiński; przybliżona ocena, niemierzona w benchmarku Hy-MT3',
     modelGetBtn: 'Pobierz',
     modelFitGood: 'Dobrze pasuje do tego komputera',
     modelFitNeedNvidia: 'Wymaga karty graficznej NVIDIA',

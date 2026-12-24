@@ -358,7 +358,7 @@ function _translationSummary() {
   const method = document.getElementById('translationSelect')?.value || 'none';
   if (method === 'none') return d.inspOff || 'Off';
   if (method === 'local') {
-    return _selectedText('localModelSelect').replace(/\s*[·,、，(（].*$/, '') || 'Hy-MT3';
+    return selectedLocalModelName() || 'Hy-MT3';
   }
   // Short label (the name before the parenthesis); the full text is the tooltip.
   return _selectedText('translationSelect').replace(/\s*[(（].*$/, '');
@@ -1756,10 +1756,13 @@ async function _translationPickGroups(rec = {}) {
       items: local.map((m) => {
         const fit = _modelFit(m);
         const state = installed.get(m.id) ? d.modelStateInstalled : `${d.pickNeedsDownload} ${m.size.replace('~', '')}`;
+        // The specialist's one pair, said here too: picking it for another pair is refused at job
+        // start, and the name alone does not say so.
+        const pair = MODEL_GROUPS[m.id] === 'ja2zh' ? d.modelGroupJaZh : '';
         return {
           label: _modelDisplayName(d, m),
           badge: m.id === rec.translation ? d.modelRecommendedMark : '',
-          meta: `${state}${fit ? `, ${fit}` : ''}`,
+          meta: [state, pair, fit].filter(Boolean).join(', '),
           tone: fit ? 'warn' : installed.get(m.id) ? 'ok' : '',
           installed: !!installed.get(m.id),
           selected: method === 'local' && m.hyId === localValue && !notChosen,

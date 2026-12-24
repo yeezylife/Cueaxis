@@ -60,6 +60,10 @@ const FIT_USABLE_GB = {
   'hy-mt-mt3-7b-q4': 5.5,
   'hy-mt-mt3-1.8b-q8': 3.5,
   'hy-mt-mt3-1.8b': 1.5,
+  // Qwen3-Ja2Zh (2.50 / 2.89 GB files): the same file-plus-working-memory rule. It is never the
+  // recommended pick (one language pair only), so it has no TRANSLATION_TIERS entry.
+  'qwen3-4b-ja2zh-q5': 3.8,
+  'qwen3-4b-ja2zh-q4': 3.4,
 };
 
 const TIGHT_RAM_SHARE = 0.45; // a file over this share of the RAM squeezes everything else out while it runs

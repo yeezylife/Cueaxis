@@ -89,6 +89,8 @@ W trybie automatycznym aplikacja najpierw próbuje użyć GPU. W trakcie pobiera
 | ------------------- | -------: |
 | Hy-MT3 1.8B Q4      |  1.35 GB |
 | Hy-MT3 1.8B Q8      |  1.91 GB |
+| Qwen3-4B-Ja2Zh Q4 |  2.50 GB |
+| Qwen3-4B-Ja2Zh Q5 |  2.89 GB |
 | Hy-MT3 7B Q4        |  4.62 GB |
 | Hy-MT3 7B Q6        |  6.16 GB |
 | Hy-MT3 7B Q8        |  8.73 GB |
@@ -184,7 +186,7 @@ Rozmiary i wymagania pamięci są przybliżone. Rzeczywiste użycie RAM/VRAM zal
 
 ## Silniki tłumaczeń
 
-Hy-MT3 tłumaczy na komputerze i może uwzględniać sąsiednie wiersze napisów. Przy pierwszym uruchomieniu aplikacja proponuje model od 1.8B Q4 do 30B-A3B Q8 zależnie od pamięci graficznej. Jeśli wcześniej używany był Hy-MT2, Cueaxis przeniesie ustawienie na Hy-MT3 i pobierze nowy model przy pierwszym użyciu. W tabeli są też usługi online.
+Hy-MT3 tłumaczy na komputerze i może uwzględniać sąsiednie wiersze napisów. Przy pierwszym uruchomieniu aplikacja proponuje model od 1.8B Q4 do 30B-A3B Q8 zależnie od pamięci graficznej. Jeśli wcześniej używany był Hy-MT2, Cueaxis przeniesie ustawienie na Hy-MT3 i pobierze nowy model przy pierwszym użyciu. Do tłumaczenia japońskich napisów na chiński dostępny jest też Qwen3-4B-Ja2Zh (Q4/Q5), wyspecjalizowany model dostrojony do tłumaczenia po jednym wierszu, który odrzuca każdą inną parę języków. Jego repozytorium na Hugging Face jest objęte dostępem warunkowym, więc pobranie wymaga konta, które zaakceptowało warunki repozytorium, oraz zmiennej środowiskowej `HF_TOKEN` (można też samodzielnie umieścić plik GGUF w folderze modeli tłumaczenia). Każdy lokalny prompt można edytować pod jego modelami na karcie Tłumaczenie strony Modeli — szablon Hy-MT3 (z {{targetLang}} i {{text}}) pod kartami Hy-MT3, a prompt systemowy Qwen3-Ja2Zh pod jego kartą — wraz z przyciskiem przywracania domyślnego. W tabeli są też usługi online.
 
 VRAM / RAM w uwagach to wartości zalecane. Rozmiar pobierania nie oznacza zużycia pamięci podczas pracy.
 
@@ -192,6 +194,8 @@ VRAM / RAM w uwagach to wartości zalecane. Rozmiar pobierania nie oznacza zuży
 | --------------------------------------- | :-----: | :-------: | ----------------- | ----------------------------------------------------------------------------------------------------- |
 | Hy-MT3 1.8B Q4 (lokalny, domyślny)      |   Tak   |    Nie    | Darmowy           | ~1,35GB, VRAM 2GB / RAM 4GB, na urządzeniu                                                            |
 | Hy-MT3 1.8B Q8 (lokalny)                |   Tak   |    Nie    | Darmowy           | ~1,91GB, VRAM 4GB / RAM 4GB, wyższa precyzja                                                          |
+| Qwen3-4B-Ja2Zh Q4 (lokalny) | Tak | Nie | Darmowy | ~2,50GB, VRAM 4GB / RAM 8GB, tylko japoński→chiński; pobieranie za bramką (HF_TOKEN) |
+| Qwen3-4B-Ja2Zh Q5 (lokalny) | Tak | Nie | Darmowy | ~2,89GB, VRAM 4GB / RAM 8GB, tylko japoński→chiński, wyższa precyzja; pobieranie za bramką (HF_TOKEN) |
 | Hy-MT3 7B Q4 (lokalny)                  |   Tak   |    Nie    | Darmowy           | ~4,62GB, VRAM 6GB / RAM 8GB, dla kart graficznych 6 GB                                                |
 | Hy-MT3 7B Q6 (lokalny)                  |   Tak   |    Nie    | Darmowy           | ~6,16GB, VRAM 8GB / RAM 12GB, dla kart graficznych 8 GB+                                              |
 | Hy-MT3 7B Q8 (lokalny)                  |   Tak   |    Nie    | Darmowy           | ~8,73GB, VRAM 12GB / RAM 16GB, dla kart graficznych 12 GB+                                            |
@@ -215,7 +219,7 @@ Lokalne tłumaczenie samo ustala, ile grup napisów tłumaczy naraz; nie trzeba 
 
 ### Jakość tłumaczenia (silnik offline)
 
-Silnikiem lokalnym jest Tencent Hy-MT3 (domyślnie 1.8B, opcjonalnie 7B i 30B-A3B). [Raport Hy-MT3](https://arxiv.org/abs/2611.27673) Tencent podaje wyniki na standardowych benchmarkach tłumaczenia maszynowego; mierzą one sam model, nie aplikację Cueaxis.
+Silnikami lokalnymi są Tencent Hy-MT3 (domyślnie 1.8B, opcjonalnie 7B i 30B-A3B) oraz, wyłącznie z japońskiego na chiński, Qwen3-4B-Ja2Zh. Strona Modeli pokazuje dla tego drugiego przybliżoną ocenę jakości; nie ma on wyniku w benchmarku Tencent. [Raport Hy-MT3](https://arxiv.org/abs/2611.27673) Tencent podaje wyniki na standardowych benchmarkach tłumaczenia maszynowego; mierzą one sam model, nie aplikację Cueaxis.
 
 ![Oficjalne wyniki benchmarków Tencent Hy-MT3](../assets/hy-mt3-benchmark.pl.png)
 

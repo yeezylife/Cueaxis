@@ -1,9 +1,16 @@
-// ── Local Hy-MT Model UI ─────────────────────────────────────────────────────
+// ── Local translation model UI (Hy-MT3 + Qwen3-Ja2Zh) ───────────────────────
 let _localModelList = null; // 캐시
 
 function getSelectedLocalModelId() {
   const sel = document.getElementById('localModelSelect');
   return sel?.value || 'mt3-1.8b';
+}
+
+// The chosen local model's catalogue name (Hy-MT3 1.8B Q4, Qwen3-4B-Ja2Zh Q5): read from the
+// catalogue by id, never cut out of the option's localized label text.
+function selectedLocalModelName() {
+  const value = document.getElementById('localModelSelect')?.value;
+  return MODEL_CATALOG.find((m) => m.hyId === value)?.name || '';
 }
 
 async function rebuildLocalModelSelect() {
@@ -20,6 +27,8 @@ async function rebuildLocalModelSelect() {
   const labels = {
     'mt3-1.8b': d.localModelMt3_18bLabel,
     'mt3-1.8b-q8': d.localModelMt3_18bQ8Label,
+    'qwen3-4b-ja2zh-q4': d.localModelQwenJa2ZhQ4Label,
+    'qwen3-4b-ja2zh-q5': d.localModelQwenJa2ZhQ5Label,
     'mt3-7b-q4': d.localModelMt3_7bQ4Label,
     'mt3-7b-q6': d.localModelMt3_7bQ6Label,
     'mt3-7b-q8': d.localModelMt3_7bQ8Label,
@@ -76,7 +85,8 @@ async function updateLocalModelStatus() {
 // Models view
 // ============================================================
 
-// Models metadata: translation (Hy-MT3; hyId = local-translator MODELS key) + ASR (Whisper). Shared by the
+// Models metadata: translation (Hy-MT3 and the Japanese-to-Chinese Qwen3-Ja2Zh; hyId = the
+// local-translator MODELS key, kept under its old name) + ASR (Whisper). Shared by the
 // Models page, the first-run sheet and the missing-model sheet.
 const MODEL_CATALOG = [
   {
@@ -100,6 +110,32 @@ const MODEL_CATALOG = [
     size: '1.91 GB',
     vram: '4 GB',
     speedKey: 'fast',
+    category: 'translation',
+    tag: 'MT',
+  },
+  {
+    // Japanese into Chinese only; its Hugging Face repo is gated, so the download needs the
+    // user's HF_TOKEN (or the GGUF placed in the models folder by hand). See familyJaZhNote.
+    id: 'qwen3-4b-ja2zh-q4',
+    hyId: 'qwen3-4b-ja2zh-q4',
+    whisperKey: null,
+    name: 'Qwen3-4B-Ja2Zh Q4',
+    desc: 'Japanese subtitles into Chinese only, for 4 GB+ GPUs.',
+    size: '2.50 GB',
+    vram: '4 GB',
+    speedKey: 'medium',
+    category: 'translation',
+    tag: 'MT',
+  },
+  {
+    id: 'qwen3-4b-ja2zh-q5',
+    hyId: 'qwen3-4b-ja2zh-q5',
+    whisperKey: null,
+    name: 'Qwen3-4B-Ja2Zh Q5',
+    desc: 'Japanese subtitles into Chinese only, higher precision, for 4 GB+ GPUs.',
+    size: '2.89 GB',
+    vram: '4 GB',
+    speedKey: 'medium',
     category: 'translation',
     tag: 'MT',
   },
@@ -308,7 +344,8 @@ function _wireModelProgress() {
       if (modelName === 'large-v2-sync') _updateModelCardProgress('whisper-large-v2-sync-lite', percent, stage);
     });
   }
-  // Hy-MT (local translator) downloads. Map model id → card id.
+  // Local translator downloads (Hy-MT3, Qwen3-Ja2Zh). Map model id → card id through the catalogue:
+  // only the Hy-MT3 cards carry the old hy-mt- prefix.
   if (window.electronAPI?.onLocalModelProgress) {
     window.electronAPI.onLocalModelProgress((progress) => {
       if (!progress) return;
@@ -326,7 +363,7 @@ function _wireModelProgress() {
           )
         )
       );
-      _updateModelCardProgress(`hy-mt-${progress.modelId}`, pct);
+      _updateModelCardProgress(MODEL_CATALOG.find((m) => m.hyId === progress.modelId)?.id || progress.modelId, pct);
     });
   }
 }
@@ -440,7 +477,8 @@ async function _runCatalogDownload(m, cardIds) {
 // ---- Models page: tabs, storage block, featured model, grouped rows ----
 let _modelsTab = 'asr';
 
-// Which group a model sits in (speech: light / balanced / accurate; translation: light / balanced / high).
+// Which group a model sits in (speech: light / balanced / accurate; translation: light / balanced /
+// high, plus the Japanese-to-Chinese specialist on its own card, never mixed into a Hy-MT3 dial).
 const MODEL_GROUPS = {
   'whisper-tiny': 'light',
   'whisper-base': 'light',
@@ -460,16 +498,19 @@ const MODEL_GROUPS = {
   'hy-mt-mt3-30b-iq2': 'high',
   'hy-mt-mt3-30b-q4': 'high',
   'hy-mt-mt3-30b-q8': 'high',
+  'qwen3-4b-ja2zh-q4': 'ja2zh',
+  'qwen3-4b-ja2zh-q5': 'ja2zh',
 };
 const MODEL_GROUP_ORDER = {
   asr: ['light', 'balanced', 'accurate'],
-  mt: ['light', 'balanced', 'high'],
+  mt: ['light', 'balanced', 'high', 'ja2zh'],
 };
 const MODEL_GROUP_KEYS = {
   light: 'modelGroupLight',
   balanced: 'modelGroupBalanced',
   accurate: 'modelGroupAccurate',
   high: 'modelGroupHigh',
+  ja2zh: 'modelGroupJaZh',
 };
 
 const _downloadStarts = new Map(); // cardId -> { t0, p0 }, for the "n min left" estimate
@@ -516,6 +557,8 @@ async function readModelsHardware() {
 const MODEL_RAM_GB = {
   'hy-mt-mt3-1.8b': 4,
   'hy-mt-mt3-1.8b-q8': 4,
+  'qwen3-4b-ja2zh-q4': 8,
+  'qwen3-4b-ja2zh-q5': 8,
   'hy-mt-mt3-7b-q4': 8,
   'hy-mt-mt3-7b-q6': 12,
   'hy-mt-mt3-7b-q8': 16,
@@ -770,9 +813,21 @@ function _placementHtml(D, fit) {
 
 const SPEED_SHARE = { extreme: 1, fast: 0.9, medium: 0.5, slow: 0.25 };
 
+// Qwen3-Ja2Zh has no score on Tencent's benchmark, so no number is invented for it: a rough share
+// on the same bar (a 4B specialist for its one pair, Q5 a step over Q4) and a tooltip that says so.
+const SPECIALIST_QUALITY_SHARE = { 'qwen3-4b-ja2zh-q4': 0.72, 'qwen3-4b-ja2zh-q5': 0.75 };
+
 // Translation quality in plain words, from Tencent's measured scores: the bar puts every size and level on one scale
 // (1.8B about half, 30B nearly full); the numbers are in its tooltip. Speed from the catalog's speed class.
 function _translationMeters(D, m) {
+  const specialist = SPECIALIST_QUALITY_SHARE[m.id];
+  if (specialist) {
+    const speed = (D.modelSpeed && D.modelSpeed[m.speedKey]) || '';
+    return (
+      _meterHtml(D.meterQuality, specialist, D.levelHigh, D.specialistQualityNote) +
+      _meterHtml(D.meterSpeed, SPEED_SHARE[m.speedKey] || 0.5, speed)
+    );
+  }
   const q = QUANT_SCORES[m.id];
   if (!q) return '';
   const pct = (q.score / q.full) * 100;
@@ -835,7 +890,11 @@ function _modelFamilyHtml(D, group, rows, installedSet, fits, inUse, opts = {}) 
     : _modelDisplayName(D, m).replace(/\s+\S+$/, '');
   // The Whisper card is titled Whisper; only the Sync card names its other engine.
   const engine = speech ? (single ? m.size.replace('~', '') : group === 'sync' ? 'Faster-Whisper' : '') : '';
-  const note = speech ? { sync: D.familySyncNote, cohere: D.familyCohereNote }[group] || '' : '';
+  const note = speech
+    ? { sync: D.familySyncNote, cohere: D.familyCohereNote }[group] || ''
+    : group === 'ja2zh'
+      ? D.familyJaZhNote || ''
+      : '';
   const level = (v) => SPEECH_DIAL[v.id] || {};
   const stopLabel = (v) => (speech ? (level(v).stopKey ? D[level(v).stopKey] : level(v).stop) : _quantLabel(v));
   // Only a level that strains this PC says so; a model that runs well shows no verdict at all, its bars say enough.
@@ -1044,6 +1103,19 @@ async function prefetchModelsData() {
 }
 
 function _paintModels({ installedSet, hw, fits, hyMt2Sizes }) {
+  // Replacing the grid mid-composition would cancel the IME session in a prompt box (download
+  // progress repaints often), so the paint waits and compositionend replays it — but only when
+  // one was actually deferred, or every IME commit would rebuild the whole grid. If focus has
+  // already left the box, the composition is over and its end event was lost (blur, IME cancel):
+  // reset the flag instead of silently dropping every later repaint.
+  if (_localPromptComposing) {
+    if (document.activeElement?.dataset?.localPromptText === _localPromptComposing) {
+      _localPromptPaintDeferred = true;
+      return;
+    }
+    _localPromptComposing = null;
+  }
+  _localPromptPaintDeferred = false;
   const D = I18N[currentUiLang] || I18N.ko;
   const grid = document.getElementById('modelsGrid');
   if (!grid) return;
@@ -1055,10 +1127,17 @@ function _paintModels({ installedSet, hw, fits, hyMt2Sizes }) {
   // in use is marked on its card.
   const notChosen = _modelNotChosen(inUse, installedSet);
   const method = document.getElementById('translationSelect')?.value || 'none';
-  const families = modelFamilies(tab);
+  // Qwen3-Ja2Zh leads the translation tab, its prompt editor under it; the Hy-MT3 sizes follow.
+  // Only this page reorders: the first-run wizard and the pick list keep modelFamilies' order.
+  const families =
+    tab === 'mt'
+      ? [...modelFamilies(tab)].sort((a, b) => (a.group === 'ja2zh' ? 0 : 1) - (b.group === 'ja2zh' ? 0 : 1))
+      : modelFamilies(tab);
   // The level this PC's graphics memory and RAM suit best (the same rule as the first-run setup), marked on its card.
   const rec = hw?.vramGB !== undefined ? recommendModels({ vramGB: hw.vramGB, ramGB: hw.ramGB }) : null;
   const recommendedId = rec ? (tab === 'asr' ? rec.speech.id : rec.translation.id) : null;
+  if (tab === 'mt') _ensureLocalPromptEditors();
+  const promptInserted = {};
   for (const { group, rows } of families) {
     const heading = MODEL_GROUP_KEYS[group]
       ? `<h2 class="model-group-title">${_esc(D[MODEL_GROUP_KEYS[group]])}</h2>`
@@ -1067,6 +1146,20 @@ function _paintModels({ installedSet, hw, fits, hyMt2Sizes }) {
       ${heading}
       <div class="model-list">${_modelFamilyHtml(D, group, rows, installedSet, fits, inUse, { notChosen, recommendedId })}</div>
     </section>`;
+    // Each engine's prompt editor sits under its own models: Hy-MT3's after its three size cards
+    // (it applies to all of them), Qwen3-Ja2Zh's under its card.
+    if (tab === 'mt' && group === 'high') {
+      html += _localPromptHtml(D, 'hyMt3');
+      promptInserted.hyMt3 = true;
+    }
+    if (tab === 'mt' && group === 'ja2zh') {
+      html += _localPromptHtml(D, 'qwenJa2Zh');
+      promptInserted.qwenJa2Zh = true;
+    }
+  }
+  if (tab === 'mt') {
+    if (!promptInserted.hyMt3) html += _localPromptHtml(D, 'hyMt3');
+    if (!promptInserted.qwenJa2Zh) html += _localPromptHtml(D, 'qwenJa2Zh');
   }
   // Online translators have no model file; they are chosen (with their API key) in Settings > Translation.
   if (tab === 'mt') {
@@ -1092,7 +1185,29 @@ function _paintModels({ installedSet, hw, fits, hyMt2Sizes }) {
     html += `<div class="model-legacy"><span>${_esc(D.hyMt2FilesNote || 'Hy-MT2 model files from an earlier version are still on disk')} (${hyMt2Gb} GB)</span>
       <button type="button" class="model-quiet" data-model-action="delete-hy-mt2">${_esc(D.hyMt2FilesDeleteBtn || 'Remove Hy-MT2 files')}</button></div>`;
   }
+  // A prompt box being edited keeps its focus, caret and scroll across the repaint (download
+  // progress repaints this grid); its draft itself lives in _localPromptState.
+  const activePrompt = document.activeElement?.dataset?.localPromptText ? document.activeElement : null;
+  const promptFocus = activePrompt
+    ? {
+        family: activePrompt.dataset.localPromptText,
+        start: activePrompt.selectionStart,
+        end: activePrompt.selectionEnd,
+        scrollTop: activePrompt.scrollTop,
+      }
+    : null;
   setSafeHtml(grid, html);
+  _wireLocalPromptEditors(grid);
+  if (promptFocus) {
+    const textarea = grid.querySelector(`[data-local-prompt-text="${promptFocus.family}"]`);
+    if (textarea && !textarea.disabled) {
+      textarea.focus();
+      try {
+        textarea.setSelectionRange(promptFocus.start, promptFocus.end);
+      } catch (_e) {}
+      textarea.scrollTop = promptFocus.scrollTop;
+    }
+  }
 
   // Rows that were downloading before this redraw keep their progress.
   _downloadingModels.forEach((cardId) => {
@@ -1220,6 +1335,188 @@ function useCatalogModel(m) {
     localStorage.removeItem('speechNotChosen');
   }
 }
+// ── Local prompt editors (translation tab) ──────────────────────────────────
+// One editor under each engine's models: Hy-MT3's template after its three size cards,
+// Qwen3-Ja2Zh's system prompt under its card. The boxes are prefilled with the prompt in use (the
+// default, or the user's saved edit) and edited in place. They live inside #modelsGrid, which
+// repaints on download progress and dial picks, so drafts and feedback live in _localPromptState
+// (the paint renders from it) and _paintModels restores a replaced box's focus, caret and scroll.
+// Saving the default text stores nothing (the built-in prompt runs), and Restore only fills the
+// box back in — Save applies it, as in Settings' prompt editor.
+let _localPromptState = null; // { defaults, saved, drafts, feedback, maxLength }
+let _localPromptLoading = null;
+let _localPromptComposing = null; // family whose prompt box has an IME composition open: paints wait for it
+let _localPromptPaintDeferred = false; // a paint was skipped for that composition: replay it at compositionend
+let _localPromptLoadFailedAt = 0;
+const _localPromptFeedbackTimers = {};
+const LOCAL_PROMPT_FAMILIES = { hyMt3: 'Hy-MT3', qwenJa2Zh: 'Qwen3-Ja2Zh' };
+
+function _localPromptDirty(family) {
+  const state = _localPromptState;
+  return !!state && state.drafts[family].trim() !== (state.saved[family] || state.defaults[family]);
+}
+
+function _localPromptHtml(D, family) {
+  const state = _localPromptState;
+  const feedback =
+    state?.feedback[family] ||
+    (!state && _localPromptLoadFailedAt ? { key: 'saveFeedbackFailed', isError: true } : null);
+  const title = `${LOCAL_PROMPT_FAMILIES[family]} ${D.labelTranslationPrompt}`;
+  return `<section class="model-group local-prompt">
+      <h2 class="model-group-title">${_esc(title)}</h2>
+      <div class="local-prompt-card">
+        <p class="local-prompt-note">${_esc(family === 'hyMt3' ? D.localPromptNoteHyMt3 : D.localPromptNoteQwenJa2Zh)}</p>
+        <textarea class="form-input form-textarea" rows="5" maxlength="${state?.maxLength || 1000}" spellcheck="false" data-local-prompt-text="${family}" aria-label="${_esc(title)}"${state ? '' : ' disabled'}>${_esc(state ? state.drafts[family] : '')}</textarea>
+        <div class="local-prompt-actions">
+          <span class="save-feedback${feedback ? ' is-visible' : ''}" data-local-prompt-feedback="${family}" data-state="${feedback?.isError ? 'error' : ''}" role="status" aria-live="polite">${feedback ? _esc(D[feedback.key] || '') : ''}</span>
+          <button type="button" class="btn btn-secondary btn-sm" data-local-prompt-reset="${family}"${state ? '' : ' disabled'}>${_esc(D.resetPromptBtn)}</button>
+          <button type="button" class="btn btn-primary btn-sm" data-local-prompt-save="${family}"${_localPromptDirty(family) ? '' : ' disabled'}>${_esc(D.saveBtn)}</button>
+        </div>
+      </div>
+    </section>`;
+}
+
+function _setLocalPromptFeedback(family, key, isError = false) {
+  const state = _localPromptState;
+  if (!state) return;
+  clearTimeout(_localPromptFeedbackTimers[family]);
+  state.feedback[family] = key ? { key, isError } : null;
+  const el = document.querySelector(`[data-local-prompt-feedback="${family}"]`);
+  if (el) {
+    const D = I18N[currentUiLang] || I18N.ko;
+    el.textContent = key ? D[key] || '' : '';
+    el.dataset.state = isError ? 'error' : '';
+    el.classList.toggle('is-visible', !!key);
+  }
+  if (key && !isError)
+    _localPromptFeedbackTimers[family] = setTimeout(() => _setLocalPromptFeedback(family, null), 3000);
+}
+
+// Sync the boxes on screen with the state without a repaint (after loading, resetting, saving):
+// a repaint would drop focus, and these are the moments the user is looking at the box.
+function _fillLocalPromptEditors() {
+  const state = _localPromptState;
+  if (!state) return;
+  for (const family of Object.keys(LOCAL_PROMPT_FAMILIES)) {
+    const textarea = document.querySelector(`[data-local-prompt-text="${family}"]`);
+    if (textarea) {
+      textarea.disabled = false;
+      textarea.maxLength = state.maxLength;
+      if (document.activeElement !== textarea) textarea.value = state.drafts[family];
+    }
+    const reset = document.querySelector(`[data-local-prompt-reset="${family}"]`);
+    if (reset) reset.disabled = false;
+    const save = document.querySelector(`[data-local-prompt-save="${family}"]`);
+    if (save) save.disabled = !_localPromptDirty(family);
+  }
+}
+
+function _wireLocalPromptEditors(grid) {
+  grid.querySelectorAll('[data-local-prompt-text]').forEach((textarea) => {
+    const family = textarea.dataset.localPromptText;
+    textarea.addEventListener('input', () => {
+      if (!_localPromptState) return;
+      _localPromptState.drafts[family] = textarea.value;
+      _setLocalPromptFeedback(family, null);
+      const save = grid.querySelector(`[data-local-prompt-save="${family}"]`);
+      if (save) save.disabled = !_localPromptDirty(family);
+    });
+    textarea.addEventListener('compositionstart', () => {
+      _localPromptComposing = family;
+    });
+    textarea.addEventListener('compositionend', () => {
+      if (_localPromptComposing === family) _localPromptComposing = null;
+      if (!_localPromptPaintDeferred) return; // nothing was skipped: leave the grid (and caret) alone
+      // The box already holds the composed text; sync the draft from it before the deferred
+      // repaint renders from the draft (the final input event may land on the replaced box).
+      if (_localPromptState) _localPromptState.drafts[family] = textarea.value;
+      renderModels();
+    });
+  });
+  grid.querySelectorAll('[data-local-prompt-reset]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const state = _localPromptState;
+      if (!state) return;
+      const family = button.dataset.localPromptReset;
+      state.drafts[family] = state.defaults[family];
+      _setLocalPromptFeedback(family, null);
+      _fillLocalPromptEditors();
+    });
+  });
+  grid.querySelectorAll('[data-local-prompt-save]').forEach((button) => {
+    button.addEventListener('click', async () => {
+      const state = _localPromptState;
+      if (!state) return;
+      const family = button.dataset.localPromptSave;
+      const text = state.drafts[family].trim();
+      const invalid = !text
+        ? 'localPromptEmpty'
+        : text.length > state.maxLength
+          ? 'localPromptTooLong'
+          : family === 'hyMt3' && text.split('{{text}}').length !== 2
+            ? 'localPromptInvalidText'
+            : '';
+      if (invalid) return _setLocalPromptFeedback(family, invalid, true);
+      button.disabled = true;
+      try {
+        const res = await window.electronAPI.localPromptsSave(family, text);
+        if (!res?.success) throw new Error(res?.error || 'save failed');
+        state.saved[family] = res.custom || '';
+        // Edits made while the save was in flight are newer than what was sent: they stay as the
+        // draft (dirty against the just-saved text) instead of being overwritten by it.
+        if (state.drafts[family].trim() === text) state.drafts[family] = res.custom || state.defaults[family];
+        _fillLocalPromptEditors();
+        _setLocalPromptFeedback(family, 'saveFeedbackSaved');
+      } catch (error) {
+        _fillLocalPromptEditors();
+        // The main process validates again (its token cap the box cannot see): say which rule
+        // refused, not just that saving failed.
+        const key =
+          { empty: 'localPromptEmpty', 'too-long': 'localPromptTooLong', 'missing-text': 'localPromptInvalidText' }[
+            error?.message
+          ] || 'saveFeedbackFailed';
+        _setLocalPromptFeedback(family, key, true);
+      }
+    });
+  });
+}
+
+// Loaded once, the first time the translation tab paints; the boxes stay disabled until then.
+function _ensureLocalPromptEditors() {
+  if (_localPromptState || _localPromptLoading || !window.electronAPI?.localPromptsGet) return;
+  if (Date.now() - _localPromptLoadFailedAt < 5000) return; // a broken IPC is retried, not hammered
+  _localPromptLoading = (async () => {
+    try {
+      const res = await window.electronAPI.localPromptsGet();
+      if (!res?.success) throw new Error(res?.error || 'load failed');
+      _localPromptState = {
+        defaults: res.defaults,
+        saved: { hyMt3: res.custom?.hyMt3 || '', qwenJa2Zh: res.custom?.qwenJa2Zh || '' },
+        drafts: {
+          hyMt3: res.custom?.hyMt3 || res.defaults.hyMt3,
+          qwenJa2Zh: res.custom?.qwenJa2Zh || res.defaults.qwenJa2Zh,
+        },
+        feedback: { hyMt3: null, qwenJa2Zh: null },
+        maxLength: res.maxLength || 1000,
+      };
+      _fillLocalPromptEditors();
+      // A retry that succeeds after a failed load clears the error the failure wrote into the
+      // boxes; _fillLocalPromptEditors alone leaves it showing over the loaded prompts.
+      for (const family of Object.keys(LOCAL_PROMPT_FAMILIES)) _setLocalPromptFeedback(family, null);
+    } catch (_error) {
+      _localPromptLoadFailedAt = Date.now();
+      const D = I18N[currentUiLang] || I18N.ko;
+      document.querySelectorAll('[data-local-prompt-feedback]').forEach((el) => {
+        el.textContent = D.saveFeedbackFailed;
+        el.dataset.state = 'error';
+        el.classList.add('is-visible');
+      });
+    } finally {
+      _localPromptLoading = null;
+    }
+  })();
+}
+
 window.renderModels = renderModels;
 window.prefetchModelsData = prefetchModelsData;
 

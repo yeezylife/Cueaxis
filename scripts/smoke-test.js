@@ -1098,6 +1098,57 @@ async function runVerifiedDownloader() {
       'the mirror is only used after the official endpoint keeps failing'
     );
 
+    // A gated repo's token (requestHeaders) goes to huggingface.co only, never to the mirror.
+    const gatedPath = path.join(dir, 'gated.bin');
+    const gatedHeaders = [];
+    await runDownload({
+      activeDownloads: new Set(),
+      axios: async (config) => {
+        gatedHeaders.push([config.url, config.headers.Authorization]);
+        return config.url.includes('hf-mirror.com')
+          ? makeResponse(200, mirror)
+          : makeResponse(401, Buffer.from('gated'));
+      },
+      url: 'https://huggingface.co/example/gated.bin',
+      partialPath: gatedPath,
+      label: 'gated',
+      expectedSize: mirror.length,
+      sha256: sha256(mirror),
+      requestHeaders: (url) =>
+        url.startsWith('https://huggingface.co/') ? { Authorization: 'Bearer test-token' } : {},
+    });
+    assert.deepStrictEqual(gatedHeaders, [
+      ['https://huggingface.co/example/gated.bin', 'Bearer test-token'],
+      ['https://hf-mirror.com/example/gated.bin', undefined],
+    ]);
+
+    // A gated refusal is not masked by the mirror endpoints failing afterwards: the final error
+    // is the mirror's network failure, but it carries huggingface.co's 401 for the caller to
+    // classify (the gated guidance, not a bare DNS error).
+    await assert.rejects(
+      runDownload({
+        activeDownloads: new Set(),
+        axios: async (config) => {
+          if (config.url.includes('hf-mirror.com')) {
+            const error = new Error('getaddrinfo ENOTFOUND hf-mirror.com');
+            error.code = 'ENOTFOUND';
+            throw error;
+          }
+          return makeResponse(401, Buffer.from('gated'));
+        },
+        url: 'https://huggingface.co/example/gated/resolve/0123456789abcdef0123456789abcdef01234567/gated.bin',
+        partialPath: path.join(dir, 'gated-masked.bin'),
+        label: 'gated',
+        expectedSize: mirror.length,
+        sha256: sha256(mirror),
+      }),
+      (error) => {
+        assert.match(error.message, /ENOTFOUND/);
+        assert.match(error.authBlockedError?.message || '', /HTTP 401/);
+        return true;
+      }
+    );
+
     // 이미 다 받아둔 partial이 남은 경우: 재요청 없이 그대로 성공해야 한다.
     // 전에는 Range가 파일 끝을 가리켜 416으로 영영 막혔다.
     const donePath = path.join(dir, 'already-complete.bin');
@@ -3813,12 +3864,14 @@ const runWhisperInstallCheck = () => {
   fs.rmSync(emptyDir, { recursive: true, force: true });
   assert.deepStrictEqual(results, [false, true], 'missing CLI, then node --help');
 };
-// Hy-MT3 only, Q4 1.8B default first; every file pinned.
+// Hy-MT3 plus the Qwen3-Ja2Zh specialist, Q4 1.8B default first; every file pinned.
 function runLocalModelCatalog() {
   const ids = Object.keys(localTranslator.MODELS);
   assert.deepStrictEqual(ids, [
     'mt3-1.8b',
     'mt3-1.8b-q8',
+    'qwen3-4b-ja2zh-q4',
+    'qwen3-4b-ja2zh-q5',
     'mt3-7b-q4',
     'mt3-7b-q6',
     'mt3-7b-q8',
@@ -3838,7 +3891,7 @@ function runLocalModelCatalog() {
     assert.match(m.revision, /^[0-9a-f]{40}$/, `${id}: revision must be a pinned commit`);
     assert.match(m.sha256, /^[0-9a-f]{64}$/, `${id}: sha256`);
     assert.ok(Number.isSafeInteger(m.sizeBytes) && m.sizeBytes > 1e9, `${id}: sizeBytes`);
-    assert.ok(m.file.endsWith('.gguf') && m.displayName.startsWith('Hy-MT3'));
+    assert.ok(m.file.endsWith('.gguf') && /^(Hy-MT3|Qwen3-4B-Ja2Zh)/.test(m.displayName), id);
   }
   const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'index.html'), 'utf8');
   const select = html.slice(
@@ -3850,7 +3903,24 @@ function runLocalModelCatalog() {
     ids,
     'dropdown follows the catalogue'
   );
-  console.log('[LocalModelCatalog] Hy-MT3 only, Q4 1.8B default, Hy-MT2 ids migrated, every file pinned (ok)');
+  // The specialist is confined to its pair and marked gated; Hy-MT3 entries carry neither limit.
+  for (const id of ['qwen3-4b-ja2zh-q4', 'qwen3-4b-ja2zh-q5']) {
+    assert.strictEqual(localTranslator.isQwenJa2Zh(id), true, id);
+    assert.deepStrictEqual(localTranslator.MODELS[id].sourceLangs, ['ja'], id);
+    assert.deepStrictEqual(localTranslator.MODELS[id].targetLangs, ['zh'], id);
+    assert.strictEqual(localTranslator.MODELS[id].gated, true, id);
+    assert.strictEqual(localTranslator.isSupportedTargetLang('zh', id), true, id);
+    assert.strictEqual(localTranslator.isSupportedTargetLang('zh-Hant', id), false, id);
+    assert.strictEqual(localTranslator.isSupportedTargetLang('ko', id), false, id);
+    assert.strictEqual(localTranslator.modelSupportsPair(id, 'ja', 'zh'), true, id);
+    assert.strictEqual(localTranslator.modelSupportsPair(id, 'auto', 'zh'), true, id);
+    assert.strictEqual(localTranslator.modelSupportsPair(id, 'en', 'zh'), false, id);
+    assert.strictEqual(localTranslator.modelSupportsPair(id, 'ja', 'ko'), false, id);
+  }
+  assert.strictEqual(localTranslator.isQwenJa2Zh('mt3-1.8b'), false);
+  assert.strictEqual(localTranslator.isSupportedTargetLang('ko', 'mt3-1.8b'), true);
+  assert.strictEqual(localTranslator.modelSupportsPair('mt3-1.8b', 'en', 'ko'), true);
+  console.log('[LocalModelCatalog] Hy-MT3 + Qwen3-Ja2Zh, Q4 1.8B default, Hy-MT2 ids migrated, every file pinned (ok)');
 }
 
 // Hy-MT2 files survive the automatic cleanup of unknown model files and go only when the user removes them.

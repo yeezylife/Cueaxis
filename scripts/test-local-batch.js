@@ -31,6 +31,8 @@ function fixture(options = {}) {
     notices: [],
     fallbacks: [],
     prompts: [],
+    promptOptions: [],
+    systemPrompts: [],
     maxTokens: [],
     smiCalls: [],
   };
@@ -118,25 +120,35 @@ function fixture(options = {}) {
       };
     },
     LlamaChatSession: class {
-      constructor({ contextSequence }) {
+      constructor({ contextSequence, systemPrompt }) {
         this.sequence = contextSequence;
+        this.systemPrompt = systemPrompt;
+        state.systemPrompts.push(systemPrompt);
       }
       resetChatHistory() {
         assert.strictEqual(this.sequence.busy, false, 'never reset a running prompt');
       }
-      async prompt(prompt, { signal, maxTokens }) {
+      async prompt(prompt, promptOptions) {
+        const { signal, maxTokens } = promptOptions;
+        state.promptOptions.push(promptOptions);
         const context = this.sequence;
         assert.strictEqual(context.busy, false);
         context.busy = true;
         state.active++;
         state.maxActive = Math.max(state.maxActive, state.active);
-        const text = prompt.includes('[Source Text]\n')
-          ? prompt.split('[Source Text]\n')[1]
-          : prompt.slice(prompt.indexOf('\n\n') + 2);
+        // A session with a system prompt is Qwen3-Ja2Zh: the user message is the bare cue.
+        let text = this.systemPrompt
+          ? prompt
+          : prompt.includes('[Source Text]\n')
+            ? prompt.split('[Source Text]\n')[1]
+            : prompt.slice(prompt.indexOf('\n\n') + 2);
+        // A custom Hy-MT3 template puts the app's delimiter rule between the instruction and the
+        // cue block, so a group prompt's cues are its last blank-line-separated block.
+        if (!this.systemPrompt && /delimiters|分隔符/.test(prompt)) text = prompt.split('\n\n').pop();
         // `parallelErrorAt`: the n-th prompt of the job from which several sequences fail (0: the warm-up).
         const parallelFails =
           options.parallelError && state.workers > 1 && state.starts.length >= options.parallelErrorAt;
-        if (text === 'Hello.' && maxTokens === 8) {
+        if ((text === 'Hello.' || text === 'こんにちは。') && maxTokens === 8) {
           state.active--;
           context.busy = false;
           state.warmups++;
@@ -171,7 +183,8 @@ function fixture(options = {}) {
           // 1.8B: a sound left half in kana ('카ンドー'), and the kana alone comes back unchanged.
           if (options.kanaLeftover) return text === 'ンドー' ? 'ンドー' : `카ンドー ${translated(text)}`;
           // `answers`: what the model says for a cue alone and in a group; `groupAnswers`: only in a group.
-          if (!prompt.includes('delimiters')) return options.answers?.[text] ?? translated(text);
+          if (!prompt.includes('delimiters') && !prompt.includes('分隔符'))
+            return options.answers?.[text] ?? translated(text);
           if (options.groupTimeout) throw new Error('LOCAL_TIMEOUT: local model operation exceeded 180000ms');
           // A repetition loop runs until the token cap (one character per token here).
           if (options.runaway) return `${translated(text.split(' | ')[0])} | ${'아'.repeat(maxTokens)}`;
@@ -985,6 +998,248 @@ async function runLocalBatchTests() {
         state.notices.some((n) => n.includes(notice)),
         `${targetLang}: ${notice}`
       );
+      await api.unloadModel();
+    }
+    // Qwen3-Ja2Zh: one cue per prompt whatever group size was asked for, the bare Japanese cue as
+    // the user message, the card's system prompt on the session, its sampling and newline stop.
+    {
+      const cues = ['今日はいい天気ですね', '明日も晴れるといいな', 'そうだね', 'じゃあ行こう'];
+      const answers = {
+        今日はいい天気ですね: '今天天气真好啊',
+        明日も晴れるといいな: '希望明天也晴天\n多余的第二行',
+        そうだね: '是啊',
+        じゃあ行こう: '那走吧',
+      };
+      const { api, state } = fixture({ answers });
+      const results = [];
+      for await (const r of api.translateLocalBatch(cues, 'zh', 'auto', 'qwen3-4b-ja2zh-q4', 1, 4)) results.push(r);
+      assert.deepStrictEqual(
+        results.map((r) => r.translation),
+        ['今天天气真好啊', '希望明天也晴天', '是啊', '那走吧'],
+        'one cue at a time, first line only'
+      );
+      assert.deepStrictEqual(state.prompts, cues, 'the bare cue is the whole user message');
+      assert.ok(
+        state.systemPrompts.length >= 1 && state.systemPrompts.every((p) => p === api.QWEN_JA2ZH_SYSTEM_PROMPT)
+      );
+      assert.ok(
+        state.notices.some((n) => n.includes('cues=group1')),
+        state.notices.join('|')
+      );
+      for (const promptOptions of state.promptOptions) {
+        assert.strictEqual(promptOptions.temperature, 0.7);
+        assert.strictEqual(promptOptions.topP, 0.9);
+        assert.strictEqual(promptOptions.topK, 0);
+        assert.strictEqual(promptOptions.repeatPenalty?.penalty, 1.25);
+        assert.strictEqual(promptOptions.maxTokens, 128);
+        assert.strictEqual(promptOptions.customStopTriggers?.join(','), '\n');
+      }
+      await api.unloadModel();
+      // Another target is refused before a prompt (or a download) is attempted.
+      const refused = fixture();
+      await assert.rejects(
+        (async () => {
+          for await (const _r of refused.api.translateLocalBatch(cues, 'ko', 'auto', 'qwen3-4b-ja2zh-q5', 1));
+        })(),
+        /LOCAL_MODEL_LANGUAGE_PAIR: .* ja->zh only, not auto->ko/
+      );
+      assert.strictEqual(refused.state.starts.length, 0);
+      assert.strictEqual(refused.state.loads.length, 0);
+      await refused.api.unloadModel();
+      // A known non-Japanese source is refused at the engine boundary too, even into Chinese and
+      // even on a direct batch call that never went through translator.js's job-entry check.
+      const refusedSource = fixture();
+      await assert.rejects(
+        (async () => {
+          for await (const _r of refusedSource.api.translateLocalBatch(cues, 'zh', 'auto', 'qwen3-4b-ja2zh-q4', 1, 4, {
+            sourceLang: 'en',
+          }));
+        })(),
+        /LOCAL_MODEL_LANGUAGE_PAIR: .* ja->zh only, not en->zh/
+      );
+      assert.strictEqual(refusedSource.state.starts.length, 0);
+      assert.strictEqual(refusedSource.state.loads.length, 0);
+      await refusedSource.api.unloadModel();
+      // An echoed Japanese cue (exact, or still largely kana) is retried once, then kept as a
+      // per-cue failure like a Hy-MT3 echo; a two-line cue goes in as one line.
+      const echoing = fixture({
+        answers: { 今日はいい天気ですね: '今日は好天气ですね', '一行目 二行目': '第一行和第二行' },
+      });
+      const echoed = [];
+      for await (const r of echoing.api.translateLocalBatch(
+        ['今日はいい天気ですね', '一行目\n二行目'],
+        'zh',
+        'auto',
+        'qwen3-4b-ja2zh-q4',
+        1,
+        4
+      ))
+        echoed.push(r);
+      assert.match(echoed[0].error.message, /^LOCAL_UNTRANSLATED/);
+      assert.strictEqual(echoed[1].translation, '第一行和第二行');
+      assert.deepStrictEqual(echoing.state.prompts, ['今日はいい天気ですね', '今日はいい天気ですね', '一行目 二行目']);
+      await echoing.api.unloadModel();
+      // Short cues echoed back (exactly, or re-spelled in kana) are caught too: they slip past
+      // the general same-text/script checks, which start at three characters and skip Chinese
+      // targets. Correct short translations pass.
+      const shortEcho = fixture({ answers: { 行く: '行く', 来た: 'きた', うん: '嗯', はい: '是的' } });
+      const shortResults = [];
+      for await (const r of shortEcho.api.translateLocalBatch(
+        ['行く', '来た', 'うん', 'はい'],
+        'zh',
+        'auto',
+        'qwen3-4b-ja2zh-q4',
+        1
+      ))
+        shortResults.push(r);
+      assert.match(shortResults[0].error.message, /^LOCAL_UNTRANSLATED/, 'exact short echo');
+      assert.match(shortResults[1].error.message, /^LOCAL_UNTRANSLATED/, 'kana respelling');
+      assert.strictEqual(shortResults[2].translation, '嗯');
+      assert.strictEqual(shortResults[3].translation, '是的');
+      assert.deepStrictEqual(shortEcho.state.prompts, ['行く', '行く', '来た', '来た', 'うん', 'はい']);
+      await shortEcho.api.unloadModel();
+      // A bare kanji-only answer identical to a short cue is what a correct translation looks
+      // like (世界, 科学者, 先生): it passes without a retry. A label-wrapped echo and a long
+      // kanji string copied whole are still echoes.
+      const kanjiSame = fixture({
+        answers: {
+          世界: '世界',
+          科学者: '科学者',
+          先生: '先生',
+          世界平和: '译文：世界平和',
+          東京大学医学部: '東京大学医学部',
+        },
+      });
+      const kanjiResults = [];
+      for await (const r of kanjiSame.api.translateLocalBatch(
+        ['世界', '科学者', '先生', '世界平和', '東京大学医学部'],
+        'zh',
+        'auto',
+        'qwen3-4b-ja2zh-q4',
+        1
+      ))
+        kanjiResults.push(r);
+      assert.deepStrictEqual(
+        kanjiResults.slice(0, 3).map((r) => r.translation),
+        ['世界', '科学者', '先生']
+      );
+      assert.match(kanjiResults[3].error.message, /^LOCAL_UNTRANSLATED/, 'label-wrapped echo');
+      assert.match(kanjiResults[4].error.message, /^LOCAL_UNTRANSLATED/, 'long kanji string copied whole');
+      assert.deepStrictEqual(kanjiSame.state.prompts, [
+        '世界',
+        '科学者',
+        '先生',
+        '世界平和',
+        '世界平和',
+        '東京大学医学部',
+        '東京大学医学部',
+      ]);
+      await kanjiSame.api.unloadModel();
+      // A cue far past the card's 128-token cap gets the source-sized cap instead of a truncation.
+      const long = fixture();
+      const longCue = 'あ'.repeat(100);
+      for await (const _r of long.api.translateLocalBatch([longCue], 'zh', 'auto', 'qwen3-4b-ja2zh-q4', 1));
+      assert.deepStrictEqual(long.state.maxTokens, [Math.min(512, 2 * (100 * 3 + 15))]);
+      await long.api.unloadModel();
+      assert.strictEqual(api.cleanQwenOutput('<think>考え中</think>\n你好\n世界'), '你好');
+      assert.strictEqual(api.cleanQwenOutput('<think>考え中\n你好'), '', 'an unclosed think block is not the answer');
+      assert.strictEqual(api.cleanQwenOutput('你好<think>余分'), '你好');
+      assert.strictEqual(api.cleanQwenOutput('\n\n你好'), '你好');
+      assert.strictEqual(api.cleanQwenOutput(''), '');
+    }
+    // Custom prompts from the Models page: Hy-MT3's template renders {{targetLang}}/{{text}} (a cue
+    // containing the placeholder itself is inserted as-is), grouped cues get the app's delimiter
+    // rule inserted before the cue block, and an invalid stored template falls back to the default.
+    {
+      const { api, state } = fixture();
+      const prompts = { hyMt3: 'Say it in {{targetLang}}, casually.\n\n{{text}}' };
+      const single = [];
+      for await (const r of api.translateLocalBatch(['Hello.', '{{text}} is literal'], 'ko', 'auto', 'mt3-1.8b', 1, 1, {
+        prompts,
+      }))
+        single.push(r.translation);
+      assert.deepStrictEqual(state.prompts, [
+        'Say it in Korean, casually.\n\nHello.',
+        'Say it in Korean, casually.\n\n{{text}} is literal',
+      ]);
+      assert.deepStrictEqual(single, [translated('Hello.'), translated('{{text}} is literal')]);
+      state.prompts.length = 0;
+      const grouped = [];
+      for await (const r of api.translateLocalBatch(['One', 'Two'], 'ko', 'auto', 'mt3-1.8b', 1, 4, { prompts }))
+        grouped.push(r.translation);
+      assert.strictEqual(state.prompts.length, 1, 'one grouped prompt');
+      assert.ok(
+        state.prompts[0].startsWith(
+          'Say it in Korean, casually.\n\nYou must retain the exact same number of delimiters'
+        )
+      );
+      assert.ok(state.prompts[0].endsWith('\n\nOne | Two'));
+      assert.deepStrictEqual(grouped, [translated('One'), translated('Two')]);
+      state.prompts.length = 0;
+      const zhGrouped = [];
+      for await (const r of api.translateLocalBatch(['One', 'Two'], 'zh', 'auto', 'mt3-1.8b', 1, 4, { prompts }))
+        zhGrouped.push(r.translation);
+      assert.ok(state.prompts[0].includes('你必须在译文中保留等量的分隔符'), state.prompts[0]);
+      assert.deepStrictEqual(zhGrouped, [translated('One'), translated('Two')]);
+      state.prompts.length = 0;
+      // An inline template keeps its sentence intact: the delimiter rule is prepended as its own
+      // paragraph instead of being spliced into the quoted cue block.
+      for await (const _r of api.translateLocalBatch(['One', 'Two'], 'ko', 'auto', 'mt3-1.8b', 1, 4, {
+        prompts: { hyMt3: 'Translate into {{targetLang}}: "{{text}}"' },
+      }));
+      assert.ok(state.prompts[0].startsWith('You must retain the exact same number of delimiters'), state.prompts[0]);
+      assert.ok(state.prompts[0].includes('\n\nTranslate into Korean: "One | Two"'), state.prompts[0]);
+      state.prompts.length = 0;
+      for await (const _r of api.translateLocalBatch(['Hello.'], 'ko', 'auto', 'mt3-1.8b', 1, 1, {
+        prompts: { hyMt3: 'No placeholder here' },
+      }));
+      assert.ok(
+        state.prompts[0].startsWith('Translate the following segment into Korean'),
+        'an invalid stored template falls back to the built-in prompt'
+      );
+      await api.unloadModel();
+      // Validation the Models page save relies on: the default itself stores nothing.
+      const defaultCheck = api.validateLocalPrompt('hyMt3', api.DEFAULT_LOCAL_PROMPTS.hyMt3);
+      assert.strictEqual(defaultCheck.ok, true);
+      assert.strictEqual(defaultCheck.value, '');
+      assert.strictEqual(api.validateLocalPrompt('hyMt3', '  ').error, 'empty');
+      assert.strictEqual(api.validateLocalPrompt('hyMt3', 'x'.repeat(1001)).error, 'too-long');
+      // The token cap behind the character cap: 1000 Chinese characters would pass the length
+      // check and then fail every cue's context budget, so they are refused at save time.
+      // 520 Chinese characters estimate to exactly the cap; 1000 English ones stay under it.
+      assert.strictEqual(api.validateLocalPrompt('qwenJa2Zh', '汉'.repeat(521)).error, 'too-long');
+      assert.strictEqual(api.validateLocalPrompt('qwenJa2Zh', '汉'.repeat(520)).ok, true);
+      assert.strictEqual(api.validateLocalPrompt('qwenJa2Zh', 'x'.repeat(1000)).ok, true);
+      assert.strictEqual(api.validateLocalPrompt('hyMt3', '{{text}} and {{text}}').error, 'missing-text');
+      assert.strictEqual(api.validateLocalPrompt('nope', 'x').error, 'unknown-family');
+      const qwenCheck = api.validateLocalPrompt('qwenJa2Zh', ' 只输出中文。 ');
+      assert.strictEqual(qwenCheck.ok, true);
+      assert.strictEqual(qwenCheck.value, '只输出中文。');
+      assert.strictEqual(api.sanitizeLocalPrompt('hyMt3', 'no placeholder'), '');
+    }
+    // A custom Qwen system prompt replaces the card's on the session, and editing it between jobs
+    // rebuilds the kept single context's session instead of running the old prompt for good. The
+    // model itself is not reloaded.
+    {
+      const { api, state } = fixture({ answers: { こんにちは: '你好' } });
+      const run = async (prompts) => {
+        const out = [];
+        for await (const r of api.translateLocalBatch(['こんにちは'], 'zh', 'auto', 'qwen3-4b-ja2zh-q4', 1, 1, {
+          prompts,
+        }))
+          out.push(r.translation);
+        return out;
+      };
+      assert.deepStrictEqual(await run(undefined), ['你好']);
+      assert.deepStrictEqual(state.systemPrompts, [api.DEFAULT_LOCAL_PROMPTS.qwenJa2Zh]);
+      assert.deepStrictEqual(await run({ qwenJa2Zh: '只输出简体中文，不要解释。' }), ['你好']);
+      assert.deepStrictEqual(state.systemPrompts, [api.DEFAULT_LOCAL_PROMPTS.qwenJa2Zh, '只输出简体中文，不要解释。']);
+      assert.strictEqual(state.contexts.size, 1, 'the old context was disposed, one live context remains');
+      assert.deepStrictEqual(await run({ qwenJa2Zh: '只输出简体中文，不要解释。' }), ['你好']);
+      assert.strictEqual(state.systemPrompts.length, 2, 'an unchanged prompt keeps its session');
+      assert.deepStrictEqual(await run(undefined), ['你好']);
+      assert.strictEqual(state.systemPrompts[2], api.DEFAULT_LOCAL_PROMPTS.qwenJa2Zh, 'back to the default prompt');
+      assert.deepStrictEqual(state.loads, ['gpu'], 'the model was never reloaded for a prompt edit');
       await api.unloadModel();
     }
     // Interview dialogue changes speaker almost every line; a group spans the changes and each '-' comes back,

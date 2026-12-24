@@ -502,7 +502,7 @@ function getTranslationLabel(method) {
     case 'claude':
       return withModel('Claude', keys.claudeModel);
     case 'local':
-      return 'Hy-MT Local';
+      return selectedLocalModelName() || 'Local';
     default: {
       if (typeof method === 'string' && method.startsWith('custom:')) {
         const custom = (keys.customProviders || []).find((provider) => `custom:${provider.id}` === method);

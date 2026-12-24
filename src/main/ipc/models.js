@@ -107,6 +107,24 @@ function registerModelHandlers(ipcMain, transcription, mainWindowProvider) {
     }
     return true;
   });
+  // The local models' editable prompts (Models page, translation tab): the built-in defaults plus
+  // what the user saved ('' = the default runs). Saving the default itself stores '' again.
+  ipcMain.handle(C.LOCAL_PROMPTS_GET, () => {
+    const keys = transcription.translator.loadApiKeys();
+    return {
+      success: true,
+      defaults: localTranslator.DEFAULT_LOCAL_PROMPTS,
+      custom: { hyMt3: keys.localPromptHyMt3 || '', qwenJa2Zh: keys.localPromptQwenJa2Zh || '' },
+      maxLength: localTranslator.LOCAL_PROMPT_MAX_LENGTH,
+    };
+  });
+  ipcMain.handle(C.LOCAL_PROMPTS_SAVE, (_event, family, text) => {
+    const checked = localTranslator.validateLocalPrompt(family, text);
+    if (!checked.ok) return { success: false, error: checked.error };
+    const key = family === 'hyMt3' ? 'localPromptHyMt3' : 'localPromptQwenJa2Zh';
+    const result = transcription.translator.saveApiKeys({ [key]: checked.value });
+    return result ? { success: true, custom: checked.value } : { success: false, error: 'save-failed' };
+  });
   ipcMain.handle(C.LOCAL_HY_MT2_FILES, () => localTranslator.findHyMt2Files().map((file) => file.sizeBytes));
   ipcMain.handle(C.LOCAL_HY_MT2_DELETE, () => {
     try {

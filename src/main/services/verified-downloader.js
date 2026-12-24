@@ -78,6 +78,8 @@ async function downloadVerifiedFile({
   activeDownloads,
   isCancelled = () => false,
   retryLimit,
+  // Extra headers per URL (a Hugging Face token for a gated repo, sent to huggingface.co only).
+  requestHeaders = null,
 }) {
   if (!Number.isFinite(expectedSize) || expectedSize <= 0) {
     throw new Error(`${label}: expectedSize is required for verified download`);
@@ -93,6 +95,14 @@ async function downloadVerifiedFile({
   // 미러로만 몰리는 일이 없다.
   const perUrl = Math.max(1, Math.ceil(totalAttempts / urls.length));
   let offset = 0;
+  // The first 401/403 any endpoint answered. Later endpoints (the mirror) can fail with a network
+  // error that would mask it, and the caller needs to know the download was refused, not just
+  // unreachable (a gated Hugging Face repo: the guidance differs).
+  let authBlockedError = null;
+  const withAuthBlocked = (error) => {
+    if (authBlockedError && error !== authBlockedError) error.authBlockedError = authBlockedError;
+    return error;
+  };
   try {
     try {
       offset = fs.statSync(partialPath).size;
@@ -133,7 +143,11 @@ async function downloadVerifiedFile({
           signal: controller.signal,
           timeout: 30000,
           // Uncompressed bytes: sizes, ranges and the hash all count the file's own bytes (a gzip answer would not).
-          headers: { 'Accept-Encoding': 'identity', ...(offset > 0 ? { Range: `bytes=${offset}-` } : {}) },
+          headers: {
+            'Accept-Encoding': 'identity',
+            ...(offset > 0 ? { Range: `bytes=${offset}-` } : {}),
+            ...(requestHeaders ? requestHeaders(currentUrl) : {}),
+          },
           validateStatus: () => true,
         });
         const status = response.status;
@@ -250,6 +264,8 @@ async function downloadVerifiedFile({
         return;
       } catch (error) {
         lastError = error;
+        if (!authBlockedError && [401, 403].includes(Number(error?.response?.status || error?.status || 0)))
+          authBlockedError = error;
         if (tracker.cancelled || isCancelled()) throw new Error('cancelled');
         // 다음 endpoint가 남았고 현재 endpoint가 막힌 거라면, 재시도 대신 곱바로 건너뛴다.
         const nextEndpointAttempt = (Math.floor(attempt / perUrl) + 1) * perUrl;
@@ -263,7 +279,7 @@ async function downloadVerifiedFile({
           }
           continue;
         }
-        if (!isRetryableDownloadError(error) || attempt >= totalAttempts - 1) throw error;
+        if (!isRetryableDownloadError(error) || attempt >= totalAttempts - 1) throw withAuthBlocked(error);
         const waitMs = 500 * 2 ** Math.min(attempt, 4);
         console.warn(`[Download] ${label} retry ${attempt + 1}/${totalAttempts} after ${error.message}`);
         await new Promise((resolve) => setTimeout(resolve, waitMs));
@@ -277,7 +293,7 @@ async function downloadVerifiedFile({
         tracker.writer = null;
       }
     }
-    throw lastError || new Error(`${label}: download failed`);
+    throw withAuthBlocked(lastError || new Error(`${label}: download failed`));
   } finally {
     activeDownloads.delete(tracker);
   }

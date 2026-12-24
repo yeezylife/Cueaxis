@@ -3734,6 +3734,30 @@ select.form-input {
   flex: 1;
   min-width: 0;
 }
+/* A local prompt editor under its engine's models: same inset card as the online row. */
+.local-prompt-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 20px;
+  border-radius: var(--r-lg);
+  background: var(--bg-card);
+  border: 1px solid var(--card-border);
+}
+.local-prompt-note {
+  font-size: calc(14px * var(--text-scale));
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.local-prompt-card textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+.local-prompt-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .model-group-title {
   margin: 20px 0 8px;
   padding: 0 2px;

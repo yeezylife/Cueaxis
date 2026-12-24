@@ -1092,6 +1092,16 @@ function getLocalizedErrorWithCommands(errorMessage) {
   if (rejected && lang.errorEngineRejected)
     return lang.errorEngineRejected.replace('{provider}', rejected[1]).replace('{status}', rejected[2]);
   if (errorMessage.includes('NETWORK_OFFLINE') && lang.errorTranslationNetwork) return lang.errorTranslationNetwork;
+  // Qwen3-Ja2Zh asked for another pair, or its gated Hugging Face repo refusing the download.
+  const pair = String(errorMessage).match(/LOCAL_MODEL_LANGUAGE_PAIR: .+? ja->zh only, not ([\w-]+)->([\w-]+)/);
+  if (pair && lang.errorLocalLanguagePair) {
+    const name = (code) => `${(lang.langNames || {})[code] || code} (${code})`;
+    return lang.errorLocalLanguagePair.replace('{pair}', `${name(pair[1])} → ${name(pair[2])}`);
+  }
+  const gated = String(errorMessage).match(/LOCAL_MODEL_GATED: ([\w.-]+\/[\w.-]+) ([\w.-]+\.gguf)/);
+  if (gated && lang.errorModelGated) {
+    return lang.errorModelGated.replace('{repo}', gated[1]).replace('{file}', gated[2]);
+  }
   const unsupported = String(errorMessage).match(/LOCAL_UNSUPPORTED_LANGUAGE: ([\w, -]+)/);
   if (unsupported && lang.errorLocalUnsupportedLanguage) {
     const names = unsupported[1]
@@ -1197,7 +1207,8 @@ const JOB_FAILURE_CODES = [
   [/LOCAL_MODEL_INTEGRITY/, 'MODEL_INTEGRITY'],
   [/LOCAL_MODEL_CRASH/, 'LOCAL_MODEL_CRASH'],
   [/LOCAL_MODEL_LOAD/, 'LOCAL_MODEL_LOAD'],
-  [/LOCAL_UNSUPPORTED_LANGUAGE/, 'LOCAL_LANGUAGE'],
+  [/LOCAL_UNSUPPORTED_LANGUAGE|LOCAL_MODEL_LANGUAGE_PAIR/, 'LOCAL_LANGUAGE'],
+  [/LOCAL_MODEL_GATED/, 'MODEL_GATED'],
   [/LOCAL_TIMEOUT/, 'LOCAL_TIMEOUT'],
   [/LOCAL_TEXT_TOO_LONG/, 'LOCAL_TEXT_TOO_LONG'],
   [/LOCAL_UNTRANSLATED/, 'LOCAL_UNTRANSLATED'],
@@ -1289,6 +1300,7 @@ const ERROR_TITLE_KEYS = {
   GPU_MEMORY: 'errorTitleMemory',
   OUT_OF_MEMORY: 'errorTitleMemory',
   MODEL_INTEGRITY: 'errorTitleModel',
+  MODEL_GATED: 'errorTitleModel',
   LOCAL_MODEL_LOAD: 'errorTitleModel',
   MODEL_LOAD: 'errorTitleModel',
   MODEL_MISSING: 'errorTitleModel',

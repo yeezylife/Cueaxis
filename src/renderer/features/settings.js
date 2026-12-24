@@ -1553,10 +1553,7 @@ function renderEngineCard() {
   } else {
     art.appendChild(wispyElement('idle', 'wispy-xs'));
   }
-  const localName = (document.getElementById('localModelSelect')?.selectedOptions[0]?.textContent || 'Hy-MT3').replace(
-    /\s*[·,、，(（].*$/,
-    ''
-  );
+  const localName = selectedLocalModelName() || 'Hy-MT3';
   document.getElementById('engineCardTitle').textContent = online
     ? `${provider}${model ? `, ${model}` : ''}`
     : localName;

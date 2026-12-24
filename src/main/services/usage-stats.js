@@ -120,6 +120,7 @@ function recordJob(dir, { ok, code, localModel, started }) {
 const DOWNLOAD_CAUSES = [
   [/Not enough disk space/, 'DISK_SPACE'],
   [/LOCAL_MODEL_INTEGRITY|SHA-256 verification failed/, 'MODEL_INTEGRITY'],
+  [/LOCAL_MODEL_GATED/, 'MODEL_GATED'],
   [/timeout of \d+ms exceeded/, 'NETWORK_TIMEOUT'],
 ];
 

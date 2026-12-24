@@ -555,6 +555,9 @@ class EnhancedSubtitleTranslator {
       claudeBaseUrl: config.claudeBaseUrl || PROVIDER_DEFAULTS.claude.baseUrl,
       translationPrompt: config.translationPrompt || '',
       contextPrompt: config.contextPrompt || '',
+      // The local models' own prompts (Models page); '' runs the built-in default.
+      localPromptHyMt3: localTranslator.sanitizeLocalPrompt('hyMt3', config.localPromptHyMt3),
+      localPromptQwenJa2Zh: localTranslator.sanitizeLocalPrompt('qwenJa2Zh', config.localPromptQwenJa2Zh),
       customProviders: normalizeCustomProviders(config.customProviders),
       preferredService: config.preferredService || 'mymemory',
       enableCache: config.enableCache !== false,
@@ -596,6 +599,8 @@ class EnhancedSubtitleTranslator {
       claudeBaseUrl: PROVIDER_DEFAULTS.claude.baseUrl,
       translationPrompt: '',
       contextPrompt: '',
+      localPromptHyMt3: '',
+      localPromptQwenJa2Zh: '',
       customProviders: [],
       preferredService: 'mymemory',
       enableCache: true,
@@ -655,6 +660,14 @@ class EnhancedSubtitleTranslator {
     // custom:<id> 같은 LLM 공급자는 응답이 길어 배치를 작게 잡는다.
     if (this.resolveProvider(service)) return 5;
     return 8; // 기본값 3→8
+  }
+
+  // The custom local-model prompts from the Models page, in local-translator's shape.
+  localPrompts() {
+    return {
+      hyMt3: this.apiKeys?.localPromptHyMt3 || '',
+      qwenJa2Zh: this.apiKeys?.localPromptQwenJa2Zh || '',
+    };
   }
 
   saveApiKeys(keys) {
@@ -1339,7 +1352,14 @@ class EnhancedSubtitleTranslator {
     if (preferredMethod === 'local') {
       const device = this.localDevice || 'auto';
       const modelId = this.localModelId || localTranslator.DEFAULT_MODEL_ID;
-      return await localTranslator.translateLocal(cleanText, targetLanguage, device, modelId);
+      return await localTranslator.translateLocal(
+        cleanText,
+        targetLanguage,
+        device,
+        modelId,
+        this.localPrompts(),
+        sourceLang
+      );
     }
 
     // LLM 공급자에겐 'ko' 대신 사람이 읽는 언어명을 넘겨야 프롬프트가 정확해진다.
@@ -1780,7 +1800,14 @@ ${lines}`;
               targetLang || 'ko',
               this.localDevice || 'auto',
               this.localModelId || localTranslator.DEFAULT_MODEL_ID,
-              this.apiKeys.batchTranslation ? undefined : 1
+              this.apiKeys.batchTranslation ? undefined : 1,
+              undefined,
+              {
+                prompts: this.localPrompts(),
+                // The known source, so the engine's own pair gate sees it too (a specialist
+                // model refuses a known non-Japanese source even on a direct batch call).
+                ...(_sourceLang || this.spokenLang ? { sourceLang: _sourceLang || this.spokenLang } : {}),
+              }
             )
           : null;
       const results = [];
@@ -2062,8 +2089,23 @@ ${lines}`;
     this.keptLines = 0; // see maybeAlreadyTranslated
     this.alreadyInTargetLanguage = false;
     // Hy-MT cannot translate into every language the UI offers: refuse before any prompt is sent.
-    if (method === 'local' && !localTranslator.isSupportedTargetLang(targetLang || 'ko'))
-      throw new Error(`LOCAL_UNSUPPORTED_LANGUAGE: ${targetLang}`);
+    // A specialist local model (Qwen3-Ja2Zh: Japanese into Chinese only) also refuses a known
+    // source language outside its pair; an unknown source is left to the user's model choice.
+    if (method === 'local') {
+      const modelId = this.localModelId || localTranslator.DEFAULT_MODEL_ID;
+      const source = sourceLang || this.spokenLang;
+      // An unknown model id is not a language problem: let the engine's own "Unknown model id"
+      // surface from the batch instead of misclassifying it here.
+      if (
+        localTranslator.MODELS[modelId] &&
+        (!localTranslator.isSupportedTargetLang(targetLang || 'ko', modelId) ||
+          !localTranslator.modelSupportsPair(modelId, source, targetLang || 'ko'))
+      ) {
+        throw localTranslator.MODELS[modelId]?.targetLangs
+          ? localTranslator.languagePairError(modelId, source, targetLang || 'ko')
+          : new Error(`LOCAL_UNSUPPORTED_LANGUAGE: ${targetLang}`);
+      }
+    }
     // Held or repeated vocal sounds are not dialogue in any source language (each script has its own rule): every engine
     // translates only the spoken rest of a cue, and a vocal-only cue is dropped (cues renumbered, timings kept).
     // The source SRT keeps them.

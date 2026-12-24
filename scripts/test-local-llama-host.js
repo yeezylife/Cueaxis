@@ -350,13 +350,26 @@ async function runMainProcessRouting() {
   const api = context.module.exports;
   assert.strictEqual((await api.checkHardwareFit('mt3-1.8b', 6)).vramGB, 6);
   assert.strictEqual((await api.checkHardwareFit('mt3-1.8b')).vramGB, null);
-  assert.strictEqual(await api.translateLocal('Hello.', 'ko', 'auto', 'mt3-1.8b'), '안녕');
+  assert.strictEqual(
+    await api.translateLocal('Hello.', 'ko', 'auto', 'mt3-1.8b', { hyMt3: 'Casual {{targetLang}}.\n\n{{text}}' }),
+    '안녕'
+  );
   await api.loadModel('cpu', 'mt3-1.8b');
   api.abortTranslation();
   await api.unloadModel();
   assert.deepStrictEqual(JSON.parse(JSON.stringify(routed)), [
     ['readGpuMemory'],
-    ['batch', ['Hello.'], 'ko', 'auto', 'mt3-1.8b', 1, 4, true],
+    [
+      'batch',
+      ['Hello.'],
+      'ko',
+      'auto',
+      'mt3-1.8b',
+      1,
+      4,
+      { prompts: { hyMt3: 'Casual {{targetLang}}.\n\n{{text}}' } },
+      true,
+    ],
     ['loadModel', 'cpu', 'mt3-1.8b'],
     ['abort'],
     ['unload'],

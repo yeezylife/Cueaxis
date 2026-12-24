@@ -1,6 +1,7 @@
 /**
  * local-translator.js
- * Hy-MT3 GGUF local translation engine
+ * Local GGUF translation engines: Hy-MT3 (many language pairs, cues grouped) and
+ * Qwen3-4B-Ja2Zh (Japanese into Chinese only, one cue per prompt).
  * node-llama-cpp runs in a utility process (local-llama-host.js); in the Electron main process the
  * llama calls below are forwarded there and downloads stay here.
  */
@@ -52,6 +53,17 @@ const llamaHost =
 
 // Tencent's card for 30B-A3B recommends top_p 1.0, top_k -1 (off) and repetition_penalty 1.0 instead of the 1.8B/7B values.
 const HY_MT3_30B_SAMPLING = { topK: 0, topP: 1, repeatPenalty: false };
+// Qwen3-4B-Ja2Zh is fine-tuned on one shape: this system message, the Japanese cue as the whole user
+// message, and the Chinese line as the whole answer (the card stops generation at the first newline).
+// Its sampling is the card's, temperature included; the Hy-MT3 greedy-first path does not apply.
+const QWEN_JA2ZH_SYSTEM_PROMPT = '将以下日语字幕翻译成中文，文本可能存在识别错误，请根据语境修正后翻译。只输出中文。';
+const QWEN_JA2ZH_SAMPLING = {
+  temperature: 0.7,
+  topK: 0,
+  topP: 0.9,
+  repeatPenalty: { penalty: 1.25 },
+  maxTokens: 128,
+};
 
 // 모델 카탈로그 — 새 모델 추가는 여기에만. 순서가 UI 순서다.
 const MODELS = {
@@ -85,6 +97,52 @@ const MODELS = {
       diskGB: 1.9,
       speed: '빠름',
     },
+  },
+  // A Japanese-to-Chinese subtitle specialist (Qwen3-4B-Instruct-2507 fine-tune), not a general
+  // translator: sourceLangs/targetLangs confine it to that pair and every other pair is refused
+  // before anything is downloaded or loaded. The Hugging Face repo is gated (its card is marked
+  // NSFW), so an anonymous download answers 401: the downloader sends HF_TOKEN when the user has
+  // set one after accepting the repo's terms, and otherwise says so instead of failing as "HTTP 401".
+  // Placing the GGUF in the models folder by hand works too; size and SHA-256 are checked as usual.
+  'qwen3-4b-ja2zh-q4': {
+    id: 'qwen3-4b-ja2zh-q4',
+    family: 'qwen3-ja2zh',
+    sourceLangs: ['ja'],
+    targetLangs: ['zh'],
+    gated: true,
+    repo: 'enet45/qwen3-4b-ja2zh-gguf-v1.1',
+    revision: '48a25d6ac650ef1a81937f33afac8ce0c7021573',
+    file: 'qwen3-4b-ja2zh-q4_k_m.gguf',
+    sizeBytes: 2_497_278_784, // Hugging Face LFS metadata
+    sha256: '28c39acdfa2c1846c9ecf1faf9a1d9ef5a76c5674e6439aa1a932f288c6b1004',
+    displayName: 'Qwen3-4B-Ja2Zh Q4',
+    requirements: {
+      vram: '4GB',
+      ram: '8GB',
+      diskGB: 2.5,
+      speed: '보통',
+    },
+    sampling: QWEN_JA2ZH_SAMPLING,
+  },
+  'qwen3-4b-ja2zh-q5': {
+    id: 'qwen3-4b-ja2zh-q5',
+    family: 'qwen3-ja2zh',
+    sourceLangs: ['ja'],
+    targetLangs: ['zh'],
+    gated: true,
+    repo: 'enet45/qwen3-4b-ja2zh-gguf-v1.1',
+    revision: '48a25d6ac650ef1a81937f33afac8ce0c7021573',
+    file: 'qwen3-4b-ja2zh-q5_k_m.gguf',
+    sizeBytes: 2_889_511_744, // Hugging Face LFS metadata
+    sha256: 'd13883c0e806249779b5b408f09bf2f98cabce36602955f07a69630f8601aa42',
+    displayName: 'Qwen3-4B-Ja2Zh Q5',
+    requirements: {
+      vram: '4GB',
+      ram: '8GB',
+      diskGB: 2.9,
+      speed: '보통',
+    },
+    sampling: QWEN_JA2ZH_SAMPLING,
   },
   'mt3-7b-q4': {
     id: 'mt3-7b-q4',
@@ -197,7 +255,31 @@ function resolveModelId(modelId) {
 }
 // Hy-MT2 files earlier versions downloaded; never removed automatically, only from the models page.
 const HY_MT2_FILES = ['Hy-MT2-1.8B-Q4_K_M.gguf', 'Hy-MT2-7B-Q4_K_M.gguf', 'HY-MT2-7B-Q6_K.gguf'];
-// Sampling from the Hy-MT3 model card; only 30B-A3B overrides it.
+// The engine family a catalogue entry belongs to; Hy-MT3 entries carry no marker.
+function modelFamily(modelId) {
+  return MODELS[modelId]?.family || 'hy-mt3';
+}
+function isQwenJa2Zh(modelId) {
+  return modelFamily(modelId) === 'qwen3-ja2zh';
+}
+// A specialist model takes only its own pair. An unknown source ('auto', null) is allowed: the user
+// picked a Japanese-to-Chinese model on purpose, and the transcript's language is often unlabelled.
+// A known different source, or any target but Chinese, is refused instead of mistranslated.
+function modelSupportsPair(modelId, sourceLang, targetLang) {
+  const m = MODELS[modelId];
+  if (!m) return false;
+  if (m.targetLangs && !m.targetLangs.includes(targetLang)) return false;
+  if (m.sourceLangs && sourceLang && sourceLang !== 'auto' && !m.sourceLangs.includes(sourceLang)) return false;
+  return true;
+}
+function languagePairError(modelId, sourceLang, targetLang) {
+  return new Error(
+    `LOCAL_MODEL_LANGUAGE_PAIR: ${MODELS[modelId]?.displayName || modelId} ja->zh only, ` +
+      `not ${sourceLang || 'auto'}->${targetLang || '?'}`
+  );
+}
+
+// Sampling from the Hy-MT3 model card; 30B-A3B and Qwen3-Ja2Zh override it with their own cards' values.
 const SAMPLING = {
   topK: 20,
   topP: 0.6,
@@ -266,8 +348,12 @@ const LANG_NAMES = {
 };
 
 // Only supported targets with an explicit prompt language name may reach the local engine.
-function isSupportedTargetLang(targetLang) {
-  return typeof targetLang === 'string' && Object.hasOwn(LANG_NAMES, targetLang);
+// A specialist model narrows that to its own targets (Qwen3-Ja2Zh: Chinese only, not zh-Hant/yue,
+// which it was not trained to write).
+function isSupportedTargetLang(targetLang, modelId = null) {
+  if (typeof targetLang !== 'string' || !Object.hasOwn(LANG_NAMES, targetLang)) return false;
+  const targets = modelId ? MODELS[modelId]?.targetLangs : null;
+  return !targets || targets.includes(targetLang);
 }
 
 // 공식 ZH<=>XX 프롬프트용 중국어 표기 (Hy-MT model card)
@@ -284,9 +370,62 @@ function styleInstruction(targetLang) {
   return `natural spoken ${LANG_NAMES[targetLang] || targetLang} as in drama subtitles, not literal, keeping the same politeness level as the source`;
 }
 
+// The prompts the Models page lets the user edit, one per family. Hy-MT3's is a template:
+// {{targetLang}} becomes the target language name and {{text}} the cue (exactly once). While it is
+// unmodified the built-in templates below run instead (a Chinese one for Chinese targets), so the
+// default shown in the editor is the non-Chinese template and saving it unchanged stores nothing.
+// Qwen3-Ja2Zh's is its system message verbatim; the Japanese cue follows as the user message, so it
+// takes no placeholder. A stored custom prompt is '' when the default runs.
+const DEFAULT_LOCAL_PROMPTS = {
+  hyMt3: 'Translate the following segment into {{targetLang}}, without additional explanation.\n\n{{text}}',
+  qwenJa2Zh: QWEN_JA2ZH_SYSTEM_PROMPT,
+};
+const LOCAL_PROMPT_MAX_LENGTH = 1000;
+// The character cap alone would let a 1000-character Chinese prompt through, and that alone is
+// ~1150 estimated tokens: every cue would then fail the 900-token input budget in checkedPrompt
+// and the file would die as untranslated. The token cap (the same estimate checkedPrompt uses)
+// keeps the prompt plus a normal cue, or a group of them, inside that budget: about 520 Chinese
+// characters, while 1000 English characters (~250) stay well under it.
+const LOCAL_PROMPT_MAX_TOKENS = 650;
+// The custom prompts of the batch holding the translate lock (set in translateLocalBatch, never
+// before the lock: a queued batch must not change the prompts of the one still running).
+let _customPrompts = { hyMt3: '', qwenJa2Zh: '' };
+
+function validateLocalPrompt(family, value) {
+  if (!Object.hasOwn(DEFAULT_LOCAL_PROMPTS, family)) return { ok: false, error: 'unknown-family' };
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (!text) return { ok: false, error: 'empty' };
+  if (text.length > LOCAL_PROMPT_MAX_LENGTH || approxPromptTokens(text) > LOCAL_PROMPT_MAX_TOKENS)
+    return { ok: false, error: 'too-long' };
+  if (family === 'hyMt3' && text.split('{{text}}').length !== 2) return { ok: false, error: 'missing-text' };
+  // Saving the default itself stores nothing, so the built-in templates keep running.
+  return { ok: true, value: text === DEFAULT_LOCAL_PROMPTS[family] ? '' : text };
+}
+// A stored prompt that no longer validates (hand-edited config, a future rule) falls back to the default.
+function sanitizeLocalPrompt(family, value) {
+  const result = validateLocalPrompt(family, value);
+  return result.ok ? result.value : '';
+}
+function setCustomPrompts(prompts) {
+  _customPrompts = {
+    hyMt3: sanitizeLocalPrompt('hyMt3', prompts?.hyMt3),
+    qwenJa2Zh: sanitizeLocalPrompt('qwenJa2Zh', prompts?.qwenJa2Zh),
+  };
+}
+function effectiveQwenSystemPrompt() {
+  return _customPrompts.qwenJa2Zh || QWEN_JA2ZH_SYSTEM_PROMPT;
+}
+// One pass over the template only: a cue that itself contains {{text}} is inserted as-is.
+function renderLocalPrompt(template, targetLang, text) {
+  return template.replace(/\{\{(targetLang|text)\}\}/g, (_match, key) =>
+    key === 'text' ? text : LANG_NAMES[targetLang] || targetLang
+  );
+}
+
 // Hy-MT 공식 프롬프트 템플릿(model card 그대로).
 // 타깃이 중국어 계열이면 중국어 템플릿, 그 외엔 영어 템플릿.
 function buildTranslationPrompt(text, targetLang) {
+  if (_customPrompts.hyMt3) return renderLocalPrompt(_customPrompts.hyMt3, targetLang, text);
   const zhName = ZH_TARGET_NAMES[targetLang];
   const style = usesStyleInstruction(targetLang) ? styleInstruction(targetLang) : null;
   if (zhName) {
@@ -300,12 +439,51 @@ function buildTranslationPrompt(text, targetLang) {
   return `Translate the following segment into ${targetName}, without additional explanation.\n\n${text}`;
 }
 
+// The user message for one cue, per family. Qwen3-Ja2Zh was fine-tuned with the instruction as the
+// system message (set on the session, see prepareLocal) and the bare Japanese cue as the user
+// message, so no instruction is wrapped around the cue here.
+function buildPromptForModel(text, targetLang, modelId) {
+  // A two-line cue goes in as one line: the answer stops at its first newline, so a line break in
+  // the cue must not invite one in the middle of the translation.
+  return isQwenJa2Zh(modelId) ? text.replace(/\s*\n\s*/g, ' ') : buildTranslationPrompt(text, targetLang);
+}
+
+// Qwen3-Ja2Zh answers with one Chinese line; generation stops at the first newline
+// (customStopTriggers) and, as the model card's own example does with split('\n')[0], only the
+// first line is kept if one slips through. A think block is not part of the answer either.
+function cleanQwenOutput(response) {
+  // Closed think blocks go; an unclosed one (cut off mid-thought) takes the rest with it, so its
+  // first line is never mistaken for the translation.
+  const withoutThink = String(response || '')
+    .replace(/<think>[\s\S]*?<\/think>/g, '')
+    .replace(/<think>[\s\S]*$/, '');
+  for (const line of withoutThink.split('\n')) {
+    if (line.trim()) return line.trim();
+  }
+  return '';
+}
+
 // Neighbouring cues translated together read as one utterance and are mistranslated less. Model card "Delimiters" template.
 const CUE_GROUP_SIZE = 4;
 // Grouping made Thai output worse, so Thai is translated one cue at a time.
 const SINGLE_CUE_TARGETS = new Set(['th']);
 function buildGroupPrompt(cues, targetLang) {
   const joined = cues.join(' | ');
+  if (_customPrompts.hyMt3) {
+    // The delimiter rule is the app's, not the user's template's: it goes in just before the cue
+    // block, in the same language the built-in group template would use for this target.
+    const delimiter = ZH_TARGET_NAMES[targetLang]
+      ? '你必须在译文中保留等量的分隔符，绝对不可遗漏、转义或翻译该符号，并注意分隔符的位置。'
+      : 'You must retain the exact same number of delimiters in the translation. Strictly do not omit, escape, ' +
+        'or translate these symbols, and pay close attention to their placement.';
+    // Just before the cue block when {{text}} starts a line (the default template's shape); an
+    // inline template (Translate: "{{text}}") would swallow the rule into its sentence, so the
+    // rule goes in as its own paragraph ahead of the template instead.
+    const template = /(^|\n)[ \t]*\{\{text\}\}/.test(_customPrompts.hyMt3)
+      ? _customPrompts.hyMt3.replace('{{text}}', () => `${delimiter}\n\n{{text}}`)
+      : `${delimiter}\n\n${_customPrompts.hyMt3}`;
+    return renderLocalPrompt(template, targetLang, joined);
+  }
   const zhName = ZH_TARGET_NAMES[targetLang];
   const style = usesStyleInstruction(targetLang) ? styleInstruction(targetLang) : null;
   if (zhName) {
@@ -337,6 +515,15 @@ function maxTokensFor(sources) {
     SAMPLING.maxTokens,
     sources.reduce((sum, source) => sum + 2 * (source.length * 3 + 15), 0)
   );
+}
+
+// The Qwen card's 128-token cap covers a subtitle cue; a cue far longer than that would be cut off
+// mid-sentence, so only those get the source-sized cap above (bounded, so a repetition loop still
+// ends). Normal cues stop at the newline/EOS long before either cap.
+function maxTokensForModel(sources, modelId) {
+  if (!isQwenJa2Zh(modelId)) return maxTokensFor(sources);
+  const [source] = sources;
+  return source.length <= 64 ? QWEN_JA2ZH_SAMPLING.maxTokens : Math.min(512, maxTokensFor(sources));
 }
 
 // The group prompt's distinctive word ("delimiters" / "分隔符") and its ko/ja renderings. A part about delimiters
@@ -501,6 +688,7 @@ let _model = null;
 // One context; each worker is a chat session on its own sequence, and node-llama-cpp batches their prompts together.
 let _context = null;
 let _sessions = [];
+let _sessionSystemPrompt = null; // the system prompt the open sessions were created with (Qwen only, else null)
 let _parallelWarm = false; // whether the loaded model has run its parallel kernels once
 // Sequence counts tried for parallel translation, largest first. RTX 2060, 1.8B, 449 cues: 1: 91-96 s, 4: 78-82 s,
 // 8: 68 s, 12-16: 59-68 s for 1.4-2.3x the memory of 8, 24: as 16. Two sequences were no faster than one.
@@ -710,6 +898,10 @@ function listModels() {
   return Object.values(MODELS).map((m) => ({
     id: m.id,
     displayName: m.displayName,
+    family: modelFamily(m.id),
+    sourceLangs: m.sourceLangs || null,
+    targetLangs: m.targetLangs || null,
+    gated: Boolean(m.gated),
     sizeBytes: m.sizeBytes,
     sizeMB: Math.round(m.sizeBytes / 1024 / 1024),
     requirements: m.requirements,
@@ -936,18 +1128,37 @@ async function _downloadModelImpl(signal, modelId) {
   };
   signal?.addEventListener('abort', abortDownloads, { once: true });
   try {
-    await downloadVerifiedFile({
-      axios,
-      assertDownloadDiskSpace,
-      url: getModelUrl(modelId),
-      partialPath: tmp,
-      label: m.displayName,
-      expectedSize: m.sizeBytes,
-      sha256: m.sha256,
-      onProgress: emitProgress,
-      activeDownloads,
-      isCancelled: () => Boolean(signal?.aborted),
-    });
+    // A gated repo (Qwen3-Ja2Zh) needs the user's own Hugging Face token, after they accepted the
+    // repo's terms on the site. The token goes to huggingface.co only, never to the mirror (which
+    // redirects there anyway). Without one the download is still tried: if the repo is ever
+    // ungated it just works, and a 401/403 becomes the guidance below instead of a bare HTTP code.
+    const hfToken = m.gated ? (process.env.HF_TOKEN || process.env.HUGGING_FACE_HUB_TOKEN || '').trim() : '';
+    try {
+      await downloadVerifiedFile({
+        axios,
+        assertDownloadDiskSpace,
+        url: getModelUrl(modelId),
+        partialPath: tmp,
+        label: m.displayName,
+        expectedSize: m.sizeBytes,
+        sha256: m.sha256,
+        onProgress: emitProgress,
+        activeDownloads,
+        isCancelled: () => Boolean(signal?.aborted),
+        requestHeaders: hfToken
+          ? (url) => (url.startsWith('https://huggingface.co/') ? { Authorization: `Bearer ${hfToken}` } : {})
+          : undefined,
+      });
+    } catch (error) {
+      // The refusal may not be the final error: the mirror endpoints are tried after
+      // huggingface.co, and their network failure would otherwise mask its 401/403 (the
+      // downloader keeps that first refusal on error.authBlockedError).
+      const gatedRefusal = /HTTP 40[13]\b/.test(String(error?.message || error)) || Boolean(error?.authBlockedError);
+      if (m.gated && gatedRefusal && !signal?.aborted) {
+        throw new Error(`LOCAL_MODEL_GATED: ${m.repo} ${m.file}`, { cause: error });
+      }
+      throw error;
+    }
     if (signal?.aborted) throw signal.reason || new Error('Download cancelled');
     installVerifiedModelFile(tmp, dest);
     rememberVerified(dest, m.sha256);
@@ -1176,8 +1387,16 @@ async function loadModel(device = 'auto', modelId = DEFAULT_MODEL_ID, signal = n
  * @param {string} device - 'auto' | 'vulkan' | 'cpu'
  * @param {string} modelId - a MODELS key
  */
-async function translateLocal(text, targetLang, device = 'auto', modelId = DEFAULT_MODEL_ID) {
-  for await (const result of translateLocalBatch([text], targetLang, device, modelId, 1)) {
+async function translateLocal(
+  text,
+  targetLang,
+  device = 'auto',
+  modelId = DEFAULT_MODEL_ID,
+  prompts = null,
+  sourceLang = null
+) {
+  const options = { prompts, ...(sourceLang ? { sourceLang } : {}) };
+  for await (const result of translateLocalBatch([text], targetLang, device, modelId, 1, undefined, options)) {
     if (result.error) throw result.error;
     return result.translation;
   }
@@ -1206,14 +1425,28 @@ async function* translateLocalBatch(
   device = 'auto',
   modelId = DEFAULT_MODEL_ID,
   concurrency,
-  requestedGroupSize = CUE_GROUP_SIZE
+  requestedGroupSize = CUE_GROUP_SIZE,
+  options = {}
 ) {
   if (!texts.length) return;
+  // Refused before any download or load: a specialist model asked for another pair, or a target no
+  // local model takes. The source counts when the caller knows it (options.sourceLang; unknown or
+  // 'auto' is left to the user's model choice). translator.js checks the pair at job entry too;
+  // the gate lives here so a direct caller cannot run the specialist on another pair either.
+  if (MODELS[modelId]?.targetLangs && !modelSupportsPair(modelId, options?.sourceLang, targetLang)) {
+    throw languagePairError(modelId, options?.sourceLang, targetLang);
+  }
+  if (MODELS[modelId] && !isSupportedTargetLang(targetLang, modelId)) {
+    throw new Error(`LOCAL_UNSUPPORTED_LANGUAGE: ${targetLang}`);
+  }
   if (llamaHost) {
-    yield* translateInLlamaHost(texts, targetLang, device, modelId, concurrency, requestedGroupSize);
+    yield* translateInLlamaHost(texts, targetLang, device, modelId, concurrency, requestedGroupSize, options);
     return;
   }
-  const groupSize = SINGLE_CUE_TARGETS.has(targetLang) ? 1 : requestedGroupSize;
+  // Qwen3-Ja2Zh was trained one cue at a time and stops at the first newline: the Hy-MT3 delimiter
+  // grouping must never reach it, whatever group size the caller asked for. Parallel sequences
+  // still apply; each sequence simply takes single cues.
+  const groupSize = isQwenJa2Zh(modelId) || SINGLE_CUE_TARGETS.has(targetLang) ? 1 : requestedGroupSize;
   const controller = new AbortController();
   const { signal } = controller;
   _activeAbortControllers.add(controller);
@@ -1221,6 +1454,7 @@ async function* translateLocalBatch(
   let release;
   try {
     release = await acquireTranslateLock(signal);
+    setCustomPrompts(options?.prompts);
     let ready = false;
     let wantsParallel = false;
     let timeoutStreak = 0;
@@ -1231,7 +1465,7 @@ async function* translateLocalBatch(
         continue;
       }
       try {
-        checkedPrompt(texts[index].trim(), targetLang);
+        checkedPrompt(texts[index].trim(), targetLang, modelId);
       } catch (error) {
         yield { index: index++, error };
         continue;
@@ -1351,13 +1585,15 @@ function koreanPunctuation(text) {
     .replace(/[。？！]/g, (mark) => ascii[mark]);
 }
 
-function checkedPrompt(text, targetLang) {
+function checkedPrompt(text, targetLang, modelId = _currentModelId) {
   // 컨텍스트 사전 체크: Hy-MT는 contextSize 2048 고정이고 출력에 maxTokens 1024를
   // 쓰므로, 입력이 길면 조용히 잘리는 대신 명확한 에러로 알린다 (모델 로드/다운로드 전에).
   // 대략 토큰 수: 라틴 계열 ~4글자당 1토큰 + CJK 글자당 ~1토큰 (문자 수 상한 추정).
   // 안전하게 입력 예산을 900토큰으로 잡는다 (2048 - 1024 출력 - 마진).
-  const precheckPrompt = buildTranslationPrompt(text, targetLang);
-  const approxTokens = approxPromptTokens(precheckPrompt);
+  // Qwen3-Ja2Zh's instruction rides in the system message, so it counts against the same budget.
+  const precheckPrompt = buildPromptForModel(text, targetLang, modelId);
+  const approxTokens =
+    approxPromptTokens(precheckPrompt) + (isQwenJa2Zh(modelId) ? approxPromptTokens(effectiveQwenSystemPrompt()) : 0);
   if (approxTokens > 900) {
     throw new Error(
       `LOCAL_TEXT_TOO_LONG: 입력 자막이 로컬 모델 컨텍스트(2048)를 초과할 수 있습니다 ` +
@@ -1450,11 +1686,18 @@ async function warmParallelSessions(signal) {
       (operationSignal) =>
         Promise.allSettled(
           _sessions.map((session) =>
-            session.prompt(buildTranslationPrompt('Hello.', 'ko'), {
-              maxTokens: 8,
-              temperature: 0,
-              signal: operationSignal,
-            })
+            session.prompt(
+              buildPromptForModel(
+                isQwenJa2Zh(_currentModelId) ? 'こんにちは。' : 'Hello.',
+                isQwenJa2Zh(_currentModelId) ? 'zh' : 'ko',
+                _currentModelId
+              ),
+              {
+                maxTokens: 8,
+                temperature: 0,
+                signal: operationSignal,
+              }
+            )
           )
         ),
       LOCAL_LOAD_TIMEOUT_MS,
@@ -1492,10 +1735,23 @@ async function prepareLocal(device, modelId, signal, concurrency) {
   await downloadMissingModel(modelId, signal);
 
   const { LlamaChatSession } = await import('node-llama-cpp');
+  const desiredSystemPrompt = isQwenJa2Zh(modelId) ? effectiveQwenSystemPrompt() : null;
   const addSessions = () => {
     while (_sessions.length < _context.totalSequences) {
-      _sessions.push(new LlamaChatSession({ contextSequence: _context.getSequence(), chatWrapper: 'auto' }));
+      _sessions.push(
+        new LlamaChatSession({
+          contextSequence: _context.getSequence(),
+          // 'auto' picks the wrapper from the GGUF metadata: Hy-MT3's, or Qwen3's ChatML.
+          chatWrapper: 'auto',
+          // Qwen3-Ja2Zh's instruction is its system message; resetChatHistory() keeps it between
+          // cues. Sessions are rebuilt whenever the model changes (the context is disposed with
+          // it), so a Hy-MT3 session never carries this prompt and vice versa. Editing the prompt
+          // on the Models page also rebuilds them (below), or the old one would run for good.
+          ...(desiredSystemPrompt ? { systemPrompt: desiredSystemPrompt } : {}),
+        })
+      );
     }
+    _sessionSystemPrompt = desiredSystemPrompt;
   };
   // The context of one-at-a-time translation, with the memory retry and the CPU fallback.
   const openSingleContext = () =>
@@ -1538,6 +1794,9 @@ async function prepareLocal(device, modelId, signal, concurrency) {
       LOCAL_LOAD_TIMEOUT_MS,
       signal
     );
+    // Same model, edited Qwen prompt: the kept single context's sessions still carry the old
+    // system message, so they are rebuilt on a fresh context (the model itself stays loaded).
+    if (_sessions.length && _sessionSystemPrompt !== desiredSystemPrompt) await disposeContext();
     if (concurrency > 1 && canRunParallel(modelId)) {
       await disposeContext(); // The sequence count is fixed when a context is created, and the free memory is read without it.
       const limit = await getLocalConcurrencyLimit(concurrency);
@@ -1591,34 +1850,62 @@ async function translateWithSession(text, targetLang, session, signal) {
   text = text.trim();
   const fixed = fixedKoreanInterjection(text, targetLang);
   if (fixed) return fixed;
+  const qwen = isQwenJa2Zh(_currentModelId);
   const prompt = checkedPrompt(text, targetLang);
-  const maxTokens = maxTokensFor([text]);
-  session.resetChatHistory();
-
-  // Each prompt, including echo retries, stays inside its own context.
-  let response = (
-    await withTimeout(
+  const maxTokens = maxTokensForModel([text], _currentModelId);
+  // Hy-MT3 runs greedy first and retries an echo at 0.7. Qwen3-Ja2Zh's card sampling already is
+  // 0.7, so its first attempt uses it and an echo retry is simply a fresh sample at the same
+  // settings. Its answer is one line: generation stops at the newline, and only the first line
+  // is kept if one slips through (cleanQwenOutput).
+  const ask = async (temperature) => {
+    session.resetChatHistory();
+    const answer = await withTimeout(
       (operationSignal) =>
-        session.prompt(prompt, { ...samplingForLoadedModel(), maxTokens, temperature: 0, signal: operationSignal }),
+        session.prompt(prompt, {
+          ...samplingForLoadedModel(),
+          maxTokens,
+          temperature,
+          ...(qwen ? { customStopTriggers: ['\n'] } : {}),
+          signal: operationSignal,
+        }),
       LOCAL_OPERATION_TIMEOUT_MS,
       signal
-    )
-  ).trim();
+    );
+    return qwen ? cleanQwenOutput(answer) : answer.trim();
+  };
+
+  // Each prompt, including echo retries, stays inside its own context.
+  let response = await ask(qwen ? QWEN_JA2ZH_SAMPLING.temperature : 0);
 
   // 원문을 그대로 돌려주거나 가나 소리만 한글로 옮긴 답은 번역이 아니다.
-  const unusable = (answer) =>
-    looksUntranslated(answer, text, targetLang) || isTransliteration(answer, text, targetLang);
+  // For Qwen3-Ja2Zh an answer still largely kana is the Japanese cue echoed back, not Chinese
+  // (a quoted Japanese name inside a Chinese line stays well under this share). Short cues need
+  // the lower bar: 行く echoed as いく is two kana, and うん echoed exactly slips past
+  // looksUntranslated, whose same-text check starts at three characters and whose script check
+  // skips Chinese targets. But a bare kanji-only answer identical to a short cue (世界 → 世界,
+  // 先生 → 先生) is also exactly what a correct translation looks like, and retrying it only
+  // burns a second inference to keep the same text and count a false failure — so same-text
+  // counts as an echo only when the cue carries kana, when it is a long kanji string copied
+  // whole (東京大学医学部, where simplification or word order would have changed something), or
+  // when the answer wraps the cue in a label (译文：世界平和). A name kept in kana (他叫さくら)
+  // is likewise retried and then kept, rather than passed as Chinese.
+  const kanaEcho = (answer) => {
+    const compact = answer.replace(/\s/g, '');
+    const kana = (answer.match(/[\u3040-\u30ff\uff66-\uff9d]/g) || []).length;
+    return kana > 0 && compact.length > 0 && kana / compact.length >= 0.4 && (kana >= 2 || compact.length <= 4);
+  };
+  const qwenEcho = (answer) => {
+    if (!isEffectivelySameText(answer, text, 1)) return false;
+    const src = normalizeComparableText(text);
+    if (/[\u3040-\u30ff\uff66-\uff9d]/.test(text) || src.length >= 6) return true;
+    return normalizeComparableText(answer) !== src;
+  };
+  const unusable = qwen
+    ? (answer) => !answer.trim() || kanaEcho(answer) || qwenEcho(answer)
+    : (answer) => looksUntranslated(answer, text, targetLang) || isTransliteration(answer, text, targetLang);
   if (unusable(response)) {
     console.warn(`[Local] 번역 결과가 원문 그대로이거나 소리만 옮김 → 재시도: "${text.substring(0, 40)}"`);
-    session.resetChatHistory();
-    response = (
-      await withTimeout(
-        (operationSignal) =>
-          session.prompt(prompt, { ...samplingForLoadedModel(), maxTokens, temperature: 0.7, signal: operationSignal }),
-        LOCAL_OPERATION_TIMEOUT_MS,
-        signal
-      )
-    ).trim();
+    response = await ask(0.7);
   }
 
   if (unusable(response)) {
@@ -1829,6 +2116,7 @@ async function disposeContext() {
   const context = _context;
   _sessions = [];
   _context = null;
+  _sessionSystemPrompt = null;
   try {
     await context?.dispose();
   } catch {
@@ -1901,6 +2189,18 @@ module.exports = {
   isKanaSound,
   buildTranslationPrompt,
   buildGroupPrompt,
+  buildPromptForModel,
+  cleanQwenOutput,
+  modelFamily,
+  isQwenJa2Zh,
+  modelSupportsPair,
+  languagePairError,
+  QWEN_JA2ZH_SYSTEM_PROMPT,
+  DEFAULT_LOCAL_PROMPTS,
+  LOCAL_PROMPT_MAX_LENGTH,
+  LOCAL_PROMPT_MAX_TOKENS,
+  validateLocalPrompt,
+  sanitizeLocalPrompt,
   fixedKoreanInterjection,
   kanaToHangul,
   withTimeout,

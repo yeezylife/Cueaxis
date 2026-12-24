@@ -94,6 +94,8 @@ Use Auto to try GPU acceleration first. Whisper and local translation can use Vu
 | ------------------- | -------: |
 | Hy-MT3 1.8B Q4      |  1.35 GB |
 | Hy-MT3 1.8B Q8      |  1.91 GB |
+| Qwen3-4B-Ja2Zh Q4 |  2.50 GB |
+| Qwen3-4B-Ja2Zh Q5 |  2.89 GB |
 | Hy-MT3 7B Q4        |  4.62 GB |
 | Hy-MT3 7B Q6        |  6.16 GB |
 | Hy-MT3 7B Q8        |  8.73 GB |
@@ -189,7 +191,7 @@ Sizes and memory requirements are approximate. Actual RAM/VRAM use depends on th
 
 ## Translation engines
 
-Hy-MT3 translates subtitles on your PC and can use nearby lines for context. Setup recommends a model based on your graphics memory, from 1.8B Q4 to 30B-A3B Q8. If you used Hy-MT2, Cueaxis maps your selection to Hy-MT3 and downloads the new model on first use. Online alternatives are listed below.
+Hy-MT3 translates subtitles on your PC and can use nearby lines for context. Setup recommends a model based on your graphics memory, from 1.8B Q4 to 30B-A3B Q8. If you used Hy-MT2, Cueaxis maps your selection to Hy-MT3 and downloads the new model on first use. For Japanese subtitles into Chinese there is also Qwen3-4B-Ja2Zh (Q4/Q5), a specialist fine-tune that translates one cue at a time and refuses every other language pair; its Hugging Face repo is gated, so downloading it needs an account that accepted the repo's terms plus an `HF_TOKEN` environment variable (or place the GGUF in the translation models folder yourself). Each local prompt can be edited under its models on the Models page's Translation tab — Hy-MT3's template (with {{targetLang}} and {{text}}) under the Hy-MT3 cards, Qwen3-Ja2Zh's system prompt under its card — with a restore-default button. Online alternatives are listed below.
 
 Notes list recommended VRAM / RAM. Download size is not runtime memory use.
 
@@ -197,6 +199,8 @@ Notes list recommended VRAM / RAM. Download size is not runtime memory use.
 | ---------------------------------- | :-----: | :-----: | --------------- | -------------------------------------------------------------------------------------------- |
 | Hy-MT3 1.8B Q4 (local, default)    |   Yes   |   No    | Free            | ~1.35GB, VRAM 2GB / RAM 4GB, on-device                                                       |
 | Hy-MT3 1.8B Q8 (local)             |   Yes   |   No    | Free            | ~1.91GB, VRAM 4GB / RAM 4GB, higher precision                                                |
+| Qwen3-4B-Ja2Zh Q4 (local)          |   Yes   |   No    | Free            | ~2.50GB, VRAM 4GB / RAM 8GB, Japanese→Chinese only; gated download (HF_TOKEN)                |
+| Qwen3-4B-Ja2Zh Q5 (local)          |   Yes   |   No    | Free            | ~2.89GB, VRAM 4GB / RAM 8GB, Japanese→Chinese only, higher precision; gated download (HF_TOKEN) |
 | Hy-MT3 7B Q4 (local)               |   Yes   |   No    | Free            | ~4.62GB, VRAM 6GB / RAM 8GB, for 6 GB graphics cards                                         |
 | Hy-MT3 7B Q6 (local)               |   Yes   |   No    | Free            | ~6.16GB, VRAM 8GB / RAM 12GB, for 8 GB+ graphics cards                                       |
 | Hy-MT3 7B Q8 (local)               |   Yes   |   No    | Free            | ~8.73GB, VRAM 12GB / RAM 16GB, for 12 GB+ graphics cards                                     |
@@ -220,7 +224,7 @@ Local translation decides by itself how many groups of subtitles it translates a
 
 ### Translation quality (offline engine)
 
-The local engine is Tencent's Hy-MT3 (1.8B default; 7B and 30B-A3B optional). Tencent's [Hy-MT3 report](https://arxiv.org/abs/2611.27673) gives its results on standard machine translation benchmarks; those measure the model itself, not Cueaxis.
+The local engines are Tencent's Hy-MT3 (1.8B default; 7B and 30B-A3B optional) and, for Japanese into Chinese only, Qwen3-4B-Ja2Zh. The Models page shows a rough quality estimate for the latter; it has no score on Tencent's benchmark. Tencent's [Hy-MT3 report](https://arxiv.org/abs/2611.27673) gives its results on standard machine translation benchmarks; those measure the model itself, not Cueaxis.
 
 ![Tencent Hy-MT3 official benchmark figures](assets/hy-mt3-benchmark.png)
 

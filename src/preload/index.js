@@ -196,6 +196,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   localHyMt2Files: () => ipcRenderer.invoke('local-hy-mt2-files'),
   localHyMt2Delete: () => ipcRenderer.invoke('local-hy-mt2-delete'),
   localModelFit: (modelId) => ipcRenderer.invoke('local-model-fit', modelId),
+  localPromptsGet: () => ipcRenderer.invoke('local-prompts-get'),
+  localPromptsSave: (family, text) => ipcRenderer.invoke('local-prompts-save', family, text),
   onLocalModelProgress: (callback) => {
     const handler = (_event, data) => callback(data);
     ipcRenderer.on('local-model-progress', handler);
