@@ -53,13 +53,24 @@ function fixture(options = {}) {
         async loadModel(loadOptions) {
           state.loads.push(cpu ? 'cpu' : 'gpu');
           state.capAtLoad = state.vramCap;
+          // Qwen3-Ja2Zh runs a 1024 context (one cue at a time); Hy-MT3 keeps 2048.
+          state.expectedContextSize = /qwen3-4b-ja2zh/.test(loadOptions.modelPath) ? 1024 : 2048;
+          if (loadOptions.gpuLayers?.fitContext)
+            assert.strictEqual(
+              loadOptions.gpuLayers.fitContext.contextSize,
+              state.expectedContextSize,
+              'GPU layers budget the context the model will actually open'
+            );
           // node-llama-cpp 3.22 defaults this to "auto"; the evals were measured with it off.
           assert.strictEqual(loadOptions.defaultContextFlashAttention, false, 'pin flash attention off');
           return {
             gpuLayers: cpu ? 0 : options.partial ? 12 : 33,
+            tokenizer: {},
+            tokens: { shouldPrependBosToken: !!options.bos },
             fileInsights: {
               totalLayers: 33,
-              estimateContextResourceRequirements({ flashAttention, sequences }) {
+              estimateContextResourceRequirements({ contextSize, flashAttention, sequences }) {
+                assert.strictEqual(contextSize, state.expectedContextSize, 'the estimate sizes the real context');
                 assert.strictEqual(typeof flashAttention, 'boolean', 'the V1 estimator reads "auto" as enabled');
                 if (options.estimateFailure) throw new Error('Unknown model architecture');
                 return { gpuVram: options.contextVram ?? sequences * 64 * MiB, cpuRam: 32 * MiB };
@@ -82,8 +93,8 @@ function fixture(options = {}) {
                 throw new Error('A context size of 2048 is too large for the available VRAM');
               assert.strictEqual(
                 contextSize,
-                2048,
-                'each sequence keeps 2048 tokens (node-llama-cpp sizes it per sequence)'
+                state.expectedContextSize,
+                'each sequence keeps the model context size (node-llama-cpp sizes it per sequence)'
               );
               assert.strictEqual(Boolean(flashAttention), sequences > 1, 'flash attention only for batched sequences');
               if (options.waitForAllocationAbort && sequences > 1) {
@@ -127,6 +138,28 @@ function fixture(options = {}) {
       }
       resetChatHistory() {
         assert.strictEqual(this.sequence.busy, false, 'never reset a running prompt');
+      }
+      // Qwen counts its exact input tokens through the session's chat wrapper; without
+      // `exactInputTokens` the fake has none and production falls back to its estimate.
+      get chatWrapper() {
+        if (options.exactInputTokens == null) return undefined;
+        return {
+          generateContextState: () => ({
+            contextText: {
+              tokenize: () =>
+                new Array(
+                  Array.isArray(options.exactInputTokens) ? options.exactInputTokens.shift() : options.exactInputTokens
+                ),
+            },
+          }),
+        };
+      }
+      // Qwen asks with meta so a maxTokens truncation is recognised; `stopReason` injects one
+      // (an array is consumed one per ask, for truncate-then-succeed).
+      async promptWithMeta(prompt, promptOptions) {
+        const responseText = await this.prompt(prompt, promptOptions);
+        const stopReason = Array.isArray(options.stopReason) ? options.stopReason.shift() : options.stopReason;
+        return { responseText, stopReason: stopReason || 'eogToken' };
       }
       async prompt(prompt, promptOptions) {
         const { signal, maxTokens } = promptOptions;
@@ -1029,7 +1062,7 @@ async function runLocalBatchTests() {
       for (const promptOptions of state.promptOptions) {
         assert.strictEqual(promptOptions.temperature, 0.7);
         assert.strictEqual(promptOptions.topP, 0.9);
-        assert.strictEqual(promptOptions.topK, 0);
+        assert.strictEqual(promptOptions.topK, 40);
         assert.strictEqual(promptOptions.repeatPenalty?.penalty, 1.25);
         assert.strictEqual(promptOptions.maxTokens, 128);
         assert.strictEqual(promptOptions.customStopTriggers?.join(','), '\n');
@@ -1141,6 +1174,101 @@ async function runLocalBatchTests() {
       for await (const _r of long.api.translateLocalBatch([longCue], 'zh', 'auto', 'qwen3-4b-ja2zh-q4', 1));
       assert.deepStrictEqual(long.state.maxTokens, [Math.min(512, 2 * (100 * 3 + 15))]);
       await long.api.unloadModel();
+      // Input and answer share the 1024 context: generation past it would context-shift and
+      // compress the cue itself, so the answer cap is lowered to the space left after the one
+      // free cell the library's load check requires (370 chars: input estimate 527, cap 496)
+      // and a cue whose translation cannot fit is refused before any prompt is sent (400 chars:
+      // 459 left for a ~500-token answer). 300 chars keep 512.
+      const budget = fixture();
+      const budgetResults = [];
+      for await (const r of budget.api.translateLocalBatch(
+        ['あ'.repeat(300), 'あ'.repeat(370), 'あ'.repeat(400)],
+        'zh',
+        'auto',
+        'qwen3-4b-ja2zh-q4',
+        1
+      ))
+        budgetResults.push(r);
+      assert.ok(budgetResults[0].translation, '300-char cue translates');
+      assert.ok(budgetResults[1].translation, '370-char cue translates with a lowered cap');
+      assert.match(budgetResults[2].error.message, /^LOCAL_TEXT_TOO_LONG/, '400-char cue refused');
+      assert.deepStrictEqual(budget.state.maxTokens, [512, 496]);
+      assert.strictEqual(budget.state.prompts.length, 2, 'the refused cue never reaches the model');
+      await budget.api.unloadModel();
+      // An answer cut off by the token cap is incomplete, never a success: one fresh sample,
+      // then the same LOCAL_TEXT_TOO_LONG refusal with the original kept.
+      const capped = fixture({ stopReason: 'maxTokens' });
+      const cappedResults = [];
+      for await (const r of capped.api.translateLocalBatch(['こんにちは'], 'zh', 'auto', 'qwen3-4b-ja2zh-q4', 1))
+        cappedResults.push(r);
+      assert.match(cappedResults[0].error.message, /^LOCAL_TEXT_TOO_LONG/);
+      assert.strictEqual(capped.state.prompts.length, 2, 'one retry, then refused');
+      await capped.api.unloadModel();
+      // Truncated once, complete on the fresh sample: the second answer is the translation.
+      const cappedOnce = fixture({ stopReason: ['maxTokens', 'eogToken'], answers: { こんにちは: '你好' } });
+      const cappedOnceResults = [];
+      for await (const r of cappedOnce.api.translateLocalBatch(['こんにちは'], 'zh', 'auto', 'qwen3-4b-ja2zh-q4', 1))
+        cappedOnceResults.push(r);
+      assert.strictEqual(cappedOnceResults[0].translation, '你好');
+      assert.strictEqual(cappedOnce.state.prompts.length, 2);
+      await cappedOnce.api.unloadModel();
+      // With the model's tokenizer available the input side is exact, not estimated: 600 input
+      // tokens leave 423 for the answer of a 300-char cue (cap lowered from 512, one cell kept
+      // free for the load check), and 900 leave 123, too little for its ~375-token translation,
+      // so the cue is refused unsent. An input of 1023 cannot even load (the library requires
+      // tokens + 1 free < 1024), so even a one-token cue is refused before any prompt is sent.
+      const exact = fixture({ exactInputTokens: [600, 900, 1023] });
+      const exactResults = [];
+      for await (const r of exact.api.translateLocalBatch(
+        ['あ'.repeat(300), 'あ'.repeat(300), 'OK'],
+        'zh',
+        'auto',
+        'qwen3-4b-ja2zh-q4',
+        1
+      ))
+        exactResults.push(r);
+      assert.ok(exactResults[0].translation, 'exact-fit cue translates');
+      assert.match(exactResults[1].error.message, /^LOCAL_TEXT_TOO_LONG/, 'exact-overflow cue refused');
+      assert.match(exactResults[2].error.message, /^LOCAL_TEXT_TOO_LONG/, '1023-token input refused at load size');
+      assert.deepStrictEqual(exact.state.maxTokens, [423]);
+      assert.strictEqual(exact.state.prompts.length, 1, 'the refused cues never reach the model');
+      await exact.api.unloadModel();
+      // A prepended BOS token counts against the same budget: 600 rendered tokens + BOS leave
+      // 422 for the answer, one less than without it.
+      const bos = fixture({ exactInputTokens: 600, bos: true });
+      const bosResults = [];
+      for await (const r of bos.api.translateLocalBatch(['あ'.repeat(300)], 'zh', 'auto', 'qwen3-4b-ja2zh-q4', 1))
+        bosResults.push(r);
+      assert.ok(bosResults[0].translation, 'BOS cue translates');
+      assert.deepStrictEqual(bos.state.maxTokens, [422]);
+      await bos.api.unloadModel();
+      // The rough precheck no longer blocks what the exact count fits: a 700-char cue estimates
+      // past the old 900 cap with the system prompt, but at 400 exact input tokens it translates
+      // with the full 512 cap.
+      const rough = fixture({ exactInputTokens: 400 });
+      const roughResults = [];
+      for await (const r of rough.api.translateLocalBatch(['あ'.repeat(700)], 'zh', 'auto', 'qwen3-4b-ja2zh-q4', 1))
+        roughResults.push(r);
+      assert.ok(roughResults[0].translation, 'estimate-overflow but exact-fit cue translates');
+      assert.deepStrictEqual(rough.state.maxTokens, [512]);
+      await rough.api.unloadModel();
+      // One retry per cue in total, whichever failure spends it. Truncated first, echo second:
+      // no third sample, the echo is reported untranslated with the original kept.
+      const truncEcho = fixture({ stopReason: ['maxTokens', 'eogToken'], answers: { こんにちは: 'こんにちは' } });
+      const truncEchoResults = [];
+      for await (const r of truncEcho.api.translateLocalBatch(['こんにちは'], 'zh', 'auto', 'qwen3-4b-ja2zh-q4', 1))
+        truncEchoResults.push(r);
+      assert.match(truncEchoResults[0].error.message, /^LOCAL_UNTRANSLATED/);
+      assert.strictEqual(truncEcho.state.prompts.length, 2, 'truncation spent the retry, no third ask');
+      await truncEcho.api.unloadModel();
+      // Echo first, truncated on the retry: the truncation refusal wins.
+      const echoTrunc = fixture({ stopReason: ['eogToken', 'maxTokens'], answers: { こんにちは: 'こんにちは' } });
+      const echoTruncResults = [];
+      for await (const r of echoTrunc.api.translateLocalBatch(['こんにちは'], 'zh', 'auto', 'qwen3-4b-ja2zh-q4', 1))
+        echoTruncResults.push(r);
+      assert.match(echoTruncResults[0].error.message, /^LOCAL_TEXT_TOO_LONG/);
+      assert.strictEqual(echoTrunc.state.prompts.length, 2);
+      await echoTrunc.api.unloadModel();
       assert.strictEqual(api.cleanQwenOutput('<think>考え中</think>\n你好\n世界'), '你好');
       assert.strictEqual(api.cleanQwenOutput('<think>考え中\n你好'), '', 'an unclosed think block is not the answer');
       assert.strictEqual(api.cleanQwenOutput('你好<think>余分'), '你好');

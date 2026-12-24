@@ -56,10 +56,12 @@ const HY_MT3_30B_SAMPLING = { topK: 0, topP: 1, repeatPenalty: false };
 // Qwen3-4B-Ja2Zh is fine-tuned on one shape: this system message, the Japanese cue as the whole user
 // message, and the Chinese line as the whole answer (the card stops generation at the first newline).
 // Its sampling is the card's, temperature included; the Hy-MT3 greedy-first path does not apply.
+// The card's Ollama Modelfile sets no top_k, so the author's own runs used Ollama's default 40;
+// match that instead of disabling top-k entirely.
 const QWEN_JA2ZH_SYSTEM_PROMPT = '将以下日语字幕翻译成中文，文本可能存在识别错误，请根据语境修正后翻译。只输出中文。';
 const QWEN_JA2ZH_SAMPLING = {
   temperature: 0.7,
-  topK: 0,
+  topK: 40,
   topP: 0.9,
   repeatPenalty: { penalty: 1.25 },
   maxTokens: 128,
@@ -261,6 +263,14 @@ function modelFamily(modelId) {
 }
 function isQwenJa2Zh(modelId) {
   return modelFamily(modelId) === 'qwen3-ja2zh';
+}
+// Hy-MT3 groups cues under a long instruction and answers up to 1024 tokens: 2048. Qwen3-Ja2Zh
+// takes one cue at a time (the card's own Ollama config is num_ctx 256), but a custom system
+// prompt may run to ~650 estimated tokens and a long cue's answer cap is 512, so 1024 keeps
+// every current limit working while halving its KV cache (~144 KiB/token/sequence: 288 MiB at
+// 2048, 144 MiB at 1024, times the parallel sequence count).
+function contextSizeForModel(modelId) {
+  return isQwenJa2Zh(modelId) ? 1024 : 2048;
 }
 // A specialist model takes only its own pair. An unknown source ('auto', null) is allowed: the user
 // picked a Japanese-to-Chinese model on purpose, and the transcript's language is often unlabelled.
@@ -689,6 +699,7 @@ let _model = null;
 let _context = null;
 let _sessions = [];
 let _sessionSystemPrompt = null; // the system prompt the open sessions were created with (Qwen only, else null)
+let _warnedExactInputCount = false; // one log line if exact input counting ever falls back to the estimate
 let _parallelWarm = false; // whether the loaded model has run its parallel kernels once
 // Sequence counts tried for parallel translation, largest first. RTX 2060, 1.8B, 449 cues: 1: 91-96 s, 4: 78-82 s,
 // 8: 68 s, 12-16: 59-68 s for 1.4-2.3x the memory of 8, 24: as 16. Two sequences were no faster than one.
@@ -1314,12 +1325,12 @@ async function loadModelUnlocked(device = 'auto', modelId = DEFAULT_MODEL_ID, si
             ? await getLlamaVulkan(getLlama)
             : await getLlamaAuto(getLlama);
       await capVramToMeasuredFree(_llama);
-      // Budget layers for the fixed 2048 context; plain 'auto' leaves a 7B on 6 GB cards needlessly on CPU.
+      // Budget layers for the model's fixed context; plain 'auto' leaves a 7B on 6 GB cards needlessly on CPU.
       // node-llama-cpp 3.22 defaults flash attention to "auto"; keep the 3.18 behaviour.
       _model = await _llama.loadModel({
         modelPath: getModelPath(modelId),
         loadSignal: signal,
-        gpuLayers: { fitContext: { contextSize: 2048 } },
+        gpuLayers: { fitContext: { contextSize: contextSizeForModel(modelId) } },
         defaultContextFlashAttention: false,
       });
     } catch (error) {
@@ -1590,13 +1601,19 @@ function checkedPrompt(text, targetLang, modelId = _currentModelId) {
   // 쓰므로, 입력이 길면 조용히 잘리는 대신 명확한 에러로 알린다 (모델 로드/다운로드 전에).
   // 대략 토큰 수: 라틴 계열 ~4글자당 1토큰 + CJK 글자당 ~1토큰 (문자 수 상한 추정).
   // 안전하게 입력 예산을 900토큰으로 잡는다 (2048 - 1024 출력 - 마진).
-  // Qwen3-Ja2Zh's instruction rides in the system message, so it counts against the same budget.
+  // Qwen3-Ja2Zh's instruction rides in the system message, so it counts against the same
+  // budget. Its rough cap is only a hopeless-input guard before download/load: the estimate
+  // overcounts CJK at 1.25 tokens a character, so a cue plus a custom prompt can estimate
+  // past 900 while the exact tokenizer count in translateWithSession fits the 1024 context
+  // comfortably. That exact check is the source of truth; this one just avoids loading the
+  // model for input no tokenizer could fit.
   const precheckPrompt = buildPromptForModel(text, targetLang, modelId);
+  const qwen = isQwenJa2Zh(modelId);
   const approxTokens =
-    approxPromptTokens(precheckPrompt) + (isQwenJa2Zh(modelId) ? approxPromptTokens(effectiveQwenSystemPrompt()) : 0);
-  if (approxTokens > 900) {
+    approxPromptTokens(precheckPrompt) + (qwen ? approxPromptTokens(effectiveQwenSystemPrompt()) : 0);
+  if (approxTokens > (qwen ? 1536 : 900)) {
     throw new Error(
-      `LOCAL_TEXT_TOO_LONG: 입력 자막이 로컬 모델 컨텍스트(2048)를 초과할 수 있습니다 ` +
+      `LOCAL_TEXT_TOO_LONG: 입력 자막이 로컬 모델 컨텍스트(${contextSizeForModel(modelId)})를 초과할 수 있습니다 ` +
         `(추정 ${approxTokens} 토큰). 문장을 짧게 나눠 다시 시도하세요.`
     );
   }
@@ -1652,13 +1669,13 @@ function canRunParallel(modelId) {
 
 // The largest sequence count up to `requested` that the free memory holds.
 // Call without an open context, so its memory is not counted as taken.
-async function getLocalConcurrencyLimit(requested) {
+async function getLocalConcurrencyLimit(requested, modelId) {
   try {
     const { free } = (await readMeasuredCudaMemory(_llama)) || (await _llama.getVramState());
     const freeRam = require('os').freemem();
     for (const sequences of PARALLEL_SEQUENCES.filter((count) => count <= requested)) {
       const { cpuRam, gpuVram } = _model.fileInsights.estimateContextResourceRequirements({
-        contextSize: 2048,
+        contextSize: contextSizeForModel(modelId),
         modelGpuLayers: _model.gpuLayers,
         sequences,
         batchSize: 512, // node-llama-cpp's own size for these contexts
@@ -1758,7 +1775,11 @@ async function prepareLocal(device, modelId, signal, concurrency) {
     withTimeout(
       async (operationSignal) => {
         const createContext = (options) =>
-          _model.createContext({ contextSize: 2048, createSignal: operationSignal, ...options });
+          _model.createContext({
+            contextSize: contextSizeForModel(modelId),
+            createSignal: operationSignal,
+            ...options,
+          });
         try {
           _context = await createContext();
         } catch (error) {
@@ -1799,7 +1820,7 @@ async function prepareLocal(device, modelId, signal, concurrency) {
     if (_sessions.length && _sessionSystemPrompt !== desiredSystemPrompt) await disposeContext();
     if (concurrency > 1 && canRunParallel(modelId)) {
       await disposeContext(); // The sequence count is fixed when a context is created, and the free memory is read without it.
-      const limit = await getLocalConcurrencyLimit(concurrency);
+      const limit = await getLocalConcurrencyLimit(concurrency, modelId);
       signal.throwIfAborted();
       if (limit > 1) {
         announceSequences(limit);
@@ -1810,7 +1831,7 @@ async function prepareLocal(device, modelId, signal, concurrency) {
           _context = await withTimeout(
             (operationSignal) =>
               _model.createContext({
-                contextSize: 2048,
+                contextSize: contextSizeForModel(modelId),
                 sequences: limit,
                 flashAttention: true,
                 // The limit comes from the memory free now; the library's own check still has the VRAM cap set when the
@@ -1852,30 +1873,95 @@ async function translateWithSession(text, targetLang, session, signal) {
   if (fixed) return fixed;
   const qwen = isQwenJa2Zh(_currentModelId);
   const prompt = checkedPrompt(text, targetLang);
-  const maxTokens = maxTokensForModel([text], _currentModelId);
+  let maxTokens = maxTokensForModel([text], _currentModelId);
+  if (qwen) {
+    // The 1024 context must hold input and answer together. Generation that fills it does not
+    // stop: node-llama-cpp context-shifts (eraseFirstResponseAndKeepFirstSystem), and with the
+    // history reset per cue there is no old dialogue to erase, so the cue itself is compressed
+    // and the model finishes fluently from its tail — a silently incomplete translation. Cap
+    // the answer at the space left (maxTokens is honoured before any shift check), and refuse
+    // the cue outright when what is left cannot hold a translation of roughly the cue's own
+    // estimated size. The input side is counted exactly: the session's own chat wrapper renders
+    // system + cue + assistant prefix and the model's tokenizer counts it, so a custom prompt
+    // of any character mix cannot be underestimated. Only if that rendering is unavailable
+    // does it fall back to checkedPrompt's conservative character estimate (CJK at 1.25 tokens
+    // a character) plus 16 for the template markers.
+    const systemPrompt = effectiveQwenSystemPrompt();
+    const contextSize = contextSizeForModel(_currentModelId);
+    let inputTokens = null;
+    try {
+      const { contextText } = session.chatWrapper.generateContextState({
+        chatHistory: [
+          { type: 'system', text: systemPrompt },
+          { type: 'user', text: prompt },
+        ],
+      });
+      inputTokens = contextText.tokenize(_model.tokenizer).length + (_model.tokens.shouldPrependBosToken ? 1 : 0);
+    } catch (error) {
+      // A library upgrade changing this API must not silently degrade the budget to the
+      // character estimate: say so once, then keep translating on the conservative estimate.
+      if (!_warnedExactInputCount) {
+        _warnedExactInputCount = true;
+        console.warn(`로컬 번역: 정확한 입력 토큰 계산 실패, 추정값으로 대체합니다 (${error.message})`);
+      }
+      inputTokens = null;
+    }
+    if (inputTokens === null) inputTokens = approxPromptTokens(prompt) + approxPromptTokens(systemPrompt) + 16;
+    // One cell stays free: the library only loads a context window while
+    // tokens + pending + minFreeContextTokens(1) < contextSize, so an input of contextSize - 1
+    // would already be compressed at load time, before generation even starts. Capping the
+    // answer at what remains after that free cell keeps every phase out of the shift branch.
+    const remaining = contextSize - 1 - inputTokens;
+    if (remaining < Math.min(maxTokens, approxPromptTokens(text))) {
+      throw new Error(
+        `LOCAL_TEXT_TOO_LONG: 입력 자막과 번역 출력이 로컬 모델 컨텍스트(${contextSize})를 ` +
+          `초과할 수 있습니다 (입력 ${inputTokens} 토큰). 문장을 짧게 나눠 다시 시도하세요.`
+      );
+    }
+    maxTokens = Math.min(maxTokens, remaining);
+  }
   // Hy-MT3 runs greedy first and retries an echo at 0.7. Qwen3-Ja2Zh's card sampling already is
   // 0.7, so its first attempt uses it and an echo retry is simply a fresh sample at the same
   // settings. Its answer is one line: generation stops at the newline, and only the first line
-  // is kept if one slips through (cleanQwenOutput).
+  // is kept if one slips through (cleanQwenOutput). Qwen asks with meta so an answer cut off by
+  // the (possibly budget-lowered) token cap is recognised instead of passed as a translation.
+  let truncated = false;
   const ask = async (temperature) => {
     session.resetChatHistory();
-    const answer = await withTimeout(
-      (operationSignal) =>
-        session.prompt(prompt, {
-          ...samplingForLoadedModel(),
-          maxTokens,
-          temperature,
-          ...(qwen ? { customStopTriggers: ['\n'] } : {}),
-          signal: operationSignal,
-        }),
+    const options = {
+      ...samplingForLoadedModel(),
+      maxTokens,
+      temperature,
+      ...(qwen ? { customStopTriggers: ['\n'] } : {}),
+    };
+    if (!qwen) {
+      const answer = await withTimeout(
+        (operationSignal) => session.prompt(prompt, { ...options, signal: operationSignal }),
+        LOCAL_OPERATION_TIMEOUT_MS,
+        signal
+      );
+      return answer.trim();
+    }
+    const { responseText, stopReason } = await withTimeout(
+      (operationSignal) => session.promptWithMeta(prompt, { ...options, signal: operationSignal }),
       LOCAL_OPERATION_TIMEOUT_MS,
       signal
     );
-    return qwen ? cleanQwenOutput(answer) : answer.trim();
+    truncated = stopReason === 'maxTokens';
+    return cleanQwenOutput(responseText);
   };
 
-  // Each prompt, including echo retries, stays inside its own context.
+  // Each prompt, including the retry, stays inside its own context. A cue gets one retry in
+  // total, whichever failure spends it: a capped answer is incomplete by definition and one
+  // fresh sample may not repeat the loop that ran into the cap, while an echo retry is below.
+  // A second truncation is the cue being too long for the context, reported like
+  // checkedPrompt's refusal instead of saved as a partial translation.
   let response = await ask(qwen ? QWEN_JA2ZH_SAMPLING.temperature : 0);
+  let retried = false;
+  if (truncated) {
+    retried = true;
+    response = await ask(QWEN_JA2ZH_SAMPLING.temperature);
+  }
 
   // 원문을 그대로 돌려주거나 가나 소리만 한글로 옮긴 답은 번역이 아니다.
   // For Qwen3-Ja2Zh an answer still largely kana is the Japanese cue echoed back, not Chinese
@@ -1903,9 +1989,16 @@ async function translateWithSession(text, targetLang, session, signal) {
   const unusable = qwen
     ? (answer) => !answer.trim() || kanaEcho(answer) || qwenEcho(answer)
     : (answer) => looksUntranslated(answer, text, targetLang) || isTransliteration(answer, text, targetLang);
-  if (unusable(response)) {
+  if (!truncated && !retried && unusable(response)) {
     console.warn(`[Local] 번역 결과가 원문 그대로이거나 소리만 옮김 → 재시도: "${text.substring(0, 40)}"`);
+    // 0.7 is the echo-retry temperature for both families: Hy-MT3 leaves greedy decoding for
+    // it, and it is Qwen3-Ja2Zh's card temperature (QWEN_JA2ZH_SAMPLING.temperature).
     response = await ask(0.7);
+  }
+  if (truncated) {
+    throw new Error(
+      `LOCAL_TEXT_TOO_LONG: 번역 출력이 토큰 상한(${maxTokens})에서 잘렸습니다. 문장을 짧게 나눠 다시 시도하세요.`
+    );
   }
 
   if (unusable(response)) {

@@ -521,7 +521,7 @@
   "modelGroupAccurate": "Accurate",
   "modelGroupHigh": "High capacity",
   "modelGroupJaZh": "Japanese → Chinese only",
-  "familyJaZhNote": "Fine-tuned for Japanese subtitles into Chinese; other language pairs are refused. Its download is gated on Hugging Face (accept the terms, then set HF_TOKEN), or place the GGUF in the models folder yourself",
+  "familyJaZhNote": "Fine-tuned for Japanese subtitles into Chinese; other language pairs are refused. With the source language on Auto the input is not checked for Japanese, so make sure it is Japanese yourself. Its download is gated on Hugging Face (accept the terms, then set HF_TOKEN), or place the GGUF in the models folder yourself",
   "specialistQualityNote": "A specialist for Japanese into Chinese; rough estimate, not measured on the Hy-MT3 benchmark",
   "modelGetBtn": "Get",
   "modelFitGood": "Fits this PC well",

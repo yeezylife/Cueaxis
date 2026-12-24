@@ -575,7 +575,7 @@ const I18N = {
     modelGroupHigh: '고성능',
     modelGroupJaZh: '일본어 → 중국어 전용',
     familyJaZhNote:
-      '일본어 자막을 중국어로 옮기는 데 특화된 모델이에요. 다른 언어 쌍은 거부돼요. 다운로드는 Hugging Face 승인이 필요해요(약관 동의 후 HF_TOKEN 설정). GGUF를 모델 폴더에 직접 넣어도 돼요',
+      '일본어 자막을 중국어로 옮기는 데 특화된 모델이에요. 다른 언어 쌍은 거부돼요. 원본 언어가 자동이면 입력이 일본어인지 확인하지 않으니, 일본어인지 직접 확인해 주세요. 다운로드는 Hugging Face 승인이 필요해요(약관 동의 후 HF_TOKEN 설정). GGUF를 모델 폴더에 직접 넣어도 돼요',
     specialistQualityNote: '일본어→중국어 전용 모델, 대략적인 추정이며 Hy-MT3 벤치마크로는 측정되지 않았어요',
     modelGetBtn: '받기',
     modelFitGood: '이 PC에 잘 맞아요',
@@ -1448,7 +1448,7 @@ const I18N = {
     modelGroupHigh: 'High capacity',
     modelGroupJaZh: 'Japanese → Chinese only',
     familyJaZhNote:
-      'Fine-tuned for Japanese subtitles into Chinese; other language pairs are refused. Its download is gated on Hugging Face (accept the terms, then set HF_TOKEN), or place the GGUF in the models folder yourself',
+      'Fine-tuned for Japanese subtitles into Chinese; other language pairs are refused. With the source language on Auto the input is not checked for Japanese, so make sure it is Japanese yourself. Its download is gated on Hugging Face (accept the terms, then set HF_TOKEN), or place the GGUF in the models folder yourself',
     specialistQualityNote:
       'A specialist for Japanese into Chinese; rough estimate, not measured on the Hy-MT3 benchmark',
     modelGetBtn: 'Get',
@@ -2333,7 +2333,7 @@ const I18N = {
     modelGroupHigh: '高性能',
     modelGroupJaZh: '日本語 → 中国語専用',
     familyJaZhNote:
-      '日本語字幕を中国語に訳すことに特化したモデルです。ほかの言語ペアは拒否されます。ダウンロードにはHugging Faceの承認が必要です（規約に同意してHF_TOKENを設定）。GGUFをモデルフォルダーに自分で入れてもかまいません',
+      '日本語字幕を中国語に訳すことに特化したモデルです。ほかの言語ペアは拒否されます。原語が自動設定の場合、入力が日本語かどうかは確認されません。日本語であることを自分で確認してください。ダウンロードにはHugging Faceの承認が必要です（規約に同意してHF_TOKENを設定）。GGUFをモデルフォルダーに自分で入れてもかまいません',
     specialistQualityNote: '日本語→中国語の専用モデル。大まかな目安で、Hy-MT3のベンチマークでは測定されていません',
     modelGetBtn: '取得',
     modelFitGood: 'このPCに合っています',
@@ -3184,7 +3184,7 @@ const I18N = {
     modelGroupHigh: '高性能',
     modelGroupJaZh: '仅日语 → 中文',
     familyJaZhNote:
-      '专为日语字幕译成中文微调；其他语言对会被拒绝。其下载在 Hugging Face 上受限（接受条款后设置 HF_TOKEN），也可以自行把 GGUF 放进模型文件夹',
+      '专为日语字幕译成中文微调；其他语言对会被拒绝。源语言设为自动时不会校验输入是否为日语，请自行确认。其下载在 Hugging Face 上受限（接受条款后设置 HF_TOKEN），也可以自行把 GGUF 放进模型文件夹',
     specialistQualityNote: '日译中专用模型；粗略估计，未在 Hy-MT3 基准上测量',
     modelGetBtn: '获取',
     modelFitGood: '适合这台电脑',
@@ -4058,7 +4058,7 @@ const I18N = {
     modelGroupHigh: 'Wysoka wydajność',
     modelGroupJaZh: 'Tylko japoński → chiński',
     familyJaZhNote:
-      'Dostrojony do japońskich napisów na chiński; inne pary języków są odrzucane. Pobieranie jest ograniczone na Hugging Face (zaakceptuj warunki i ustaw HF_TOKEN) albo umieść plik GGUF w folderze modeli samodzielnie',
+      'Dostrojony do japońskich napisów na chiński; inne pary języków są odrzucane. Przy automatycznym języku źródłowym dane wejściowe nie są sprawdzane pod kątem japońskiego, więc upewnij się samodzielnie, że to japoński. Pobieranie jest ograniczone na Hugging Face (zaakceptuj warunki i ustaw HF_TOKEN) albo umieść plik GGUF w folderze modeli samodzielnie',
     specialistQualityNote: 'Specjalista od japońskiego na chiński; przybliżona ocena, niemierzona w benchmarku Hy-MT3',
     modelGetBtn: 'Pobierz',
     modelFitGood: 'Dobrze pasuje do tego komputera',

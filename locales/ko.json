@@ -521,7 +521,7 @@
   "modelGroupAccurate": "정확하게",
   "modelGroupHigh": "고성능",
   "modelGroupJaZh": "일본어 → 중국어 전용",
-  "familyJaZhNote": "일본어 자막을 중국어로 옮기는 데 특화된 모델이에요. 다른 언어 쌍은 거부돼요. 다운로드는 Hugging Face 승인이 필요해요(약관 동의 후 HF_TOKEN 설정). GGUF를 모델 폴더에 직접 넣어도 돼요",
+  "familyJaZhNote": "일본어 자막을 중국어로 옮기는 데 특화된 모델이에요. 다른 언어 쌍은 거부돼요. 원본 언어가 자동이면 입력이 일본어인지 확인하지 않으니, 일본어인지 직접 확인해 주세요. 다운로드는 Hugging Face 승인이 필요해요(약관 동의 후 HF_TOKEN 설정). GGUF를 모델 폴더에 직접 넣어도 돼요",
   "specialistQualityNote": "일본어→중국어 전용 모델, 대략적인 추정이며 Hy-MT3 벤치마크로는 측정되지 않았어요",
   "modelGetBtn": "받기",
   "modelFitGood": "이 PC에 잘 맞아요",

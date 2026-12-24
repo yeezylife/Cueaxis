@@ -521,7 +521,7 @@
   "modelGroupAccurate": "高精度",
   "modelGroupHigh": "高性能",
   "modelGroupJaZh": "仅日语 → 中文",
-  "familyJaZhNote": "专为日语字幕译成中文微调；其他语言对会被拒绝。其下载在 Hugging Face 上受限（接受条款后设置 HF_TOKEN），也可以自行把 GGUF 放进模型文件夹",
+  "familyJaZhNote": "专为日语字幕译成中文微调；其他语言对会被拒绝。源语言设为自动时不会校验输入是否为日语，请自行确认。其下载在 Hugging Face 上受限（接受条款后设置 HF_TOKEN），也可以自行把 GGUF 放进模型文件夹",
   "specialistQualityNote": "日译中专用模型；粗略估计，未在 Hy-MT3 基准上测量",
   "modelGetBtn": "获取",
   "modelFitGood": "适合这台电脑",

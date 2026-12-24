@@ -521,7 +521,7 @@
   "modelGroupAccurate": "高精度",
   "modelGroupHigh": "高性能",
   "modelGroupJaZh": "日本語 → 中国語専用",
-  "familyJaZhNote": "日本語字幕を中国語に訳すことに特化したモデルです。ほかの言語ペアは拒否されます。ダウンロードにはHugging Faceの承認が必要です（規約に同意してHF_TOKENを設定）。GGUFをモデルフォルダーに自分で入れてもかまいません",
+  "familyJaZhNote": "日本語字幕を中国語に訳すことに特化したモデルです。ほかの言語ペアは拒否されます。原語が自動設定の場合、入力が日本語かどうかは確認されません。日本語であることを自分で確認してください。ダウンロードにはHugging Faceの承認が必要です（規約に同意してHF_TOKENを設定）。GGUFをモデルフォルダーに自分で入れてもかまいません",
   "specialistQualityNote": "日本語→中国語の専用モデル。大まかな目安で、Hy-MT3のベンチマークでは測定されていません",
   "modelGetBtn": "取得",
   "modelFitGood": "このPCに合っています",

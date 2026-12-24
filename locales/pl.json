@@ -521,7 +521,7 @@
   "modelGroupAccurate": "Dokładne",
   "modelGroupHigh": "Wysoka wydajność",
   "modelGroupJaZh": "Tylko japoński → chiński",
-  "familyJaZhNote": "Dostrojony do japońskich napisów na chiński; inne pary języków są odrzucane. Pobieranie jest ograniczone na Hugging Face (zaakceptuj warunki i ustaw HF_TOKEN) albo umieść plik GGUF w folderze modeli samodzielnie",
+  "familyJaZhNote": "Dostrojony do japońskich napisów na chiński; inne pary języków są odrzucane. Przy automatycznym języku źródłowym dane wejściowe nie są sprawdzane pod kątem japońskiego, więc upewnij się samodzielnie, że to japoński. Pobieranie jest ograniczone na Hugging Face (zaakceptuj warunki i ustaw HF_TOKEN) albo umieść plik GGUF w folderze modeli samodzielnie",
   "specialistQualityNote": "Specjalista od japońskiego na chiński; przybliżona ocena, niemierzona w benchmarku Hy-MT3",
   "modelGetBtn": "Pobierz",
   "modelFitGood": "Dobrze pasuje do tego komputera",
