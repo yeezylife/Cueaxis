@@ -40,6 +40,8 @@
   "autoRetryDesc": "キュー処理の終了後、失敗したファイルを自動的に再試行します（最大2回）。長時間の処理を放置するときに便利です。",
   "showTimeLeftLabel": "残り時間を表示 (試験機能)",
   "showTimeLeftDesc": "処理画面におおよその残り時間を表示します。試験中の機能のため、実際と異なる場合があります。",
+  "qwenMaxSequencesLabel": "Qwen3-Ja2Zh の同時翻訳上限",
+  "qwenMaxSequencesDesc": "同時に翻訳する字幕の数。大きいほど速いですが、GPU の負荷、消費電力、温度が上がります。既定は4。Qwen3-Ja2Zh のみに適用され、Hy-MT3 には影響しません。",
   "timeLeftAlmostDone": "まもなく完了",
   "timeLeftUnderMinute": "残り1分未満",
   "openFolderBtn": "フォルダーで表示",

@@ -40,6 +40,8 @@
   "autoRetryDesc": "Po zakończeniu kolejki nieudane pliki są automatycznie ponawiane (maks. 2 razy). Przydatne przy długich zadaniach bez nadzoru.",
   "showTimeLeftLabel": "Pokazuj pozostały czas (eksperymentalne)",
   "showTimeLeftDesc": "Pokazuje przybliżony pozostały czas w widoku przetwarzania. Funkcja jest jeszcze testowana i może różnić się od rzeczywistości.",
+  "qwenMaxSequencesLabel": "Limit równoległości Qwen3-Ja2Zh",
+  "qwenMaxSequencesDesc": "Ile napisów tłumaczy naraz. Więcej znaczy szybciej, ale karta graficzna pracuje intensywniej, zużywa więcej energii i bardziej się grzeje; domyślnie 4. Dotyczy tylko Qwen3-Ja2Zh, nie Hy-MT3.",
   "timeLeftAlmostDone": "Prawie gotowe",
   "timeLeftUnderMinute": "Mniej niż minuta",
   "openFolderBtn": "Pokaż w folderze",

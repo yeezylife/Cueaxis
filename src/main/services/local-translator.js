@@ -705,7 +705,16 @@ let _parallelWarm = false; // whether the loaded model has run its parallel kern
 // 8: 68 s, 12-16: 59-68 s for 1.4-2.3x the memory of 8, 24: as 16. Two sequences were no faster than one.
 // Newer cards gain more from 16 (published llama.cpp numbers for an RTX 5090: 608 tokens/s with 8, 937 with 16), so 16
 // is used where PARALLEL_SPARE_MEMORY stays free on top. The usage numbers carry the count (usage-stats.js) to tune this.
-const PARALLEL_SEQUENCES = [16, 8, 4];
+const PARALLEL_SEQUENCES = [16, 8, 4, 2]; // 2 is the capped/tight-memory step (Qwen limit below, small free VRAM)
+// Qwen3-Ja2Zh runs one cue per prompt on a 4B model, so batched sequences pin the GPU at its power
+// limit for the whole file where Hy-MT3's grouped 1.8B prompts do not. Its parallel count is capped
+// (Settings > Translation, default 4) to trade some speed for a cooler, quieter card.
+const QWEN_MAX_SEQUENCES_ALLOWED = [1, 2, 4, 8, 16];
+const QWEN_MAX_SEQUENCES_DEFAULT = 4;
+function sanitizeQwenMaxSequences(value) {
+  const count = Number(value);
+  return QWEN_MAX_SEQUENCES_ALLOWED.includes(count) ? count : QWEN_MAX_SEQUENCES_DEFAULT;
+}
 const PARALLEL_USUAL = 8; // fewer than this is shown as reduced
 const PARALLEL_SPARE_MEMORY = 4 * 1024 ** 3;
 // Shorter jobs finish in seconds one at a time, and a new driver may first need minutes to compile the parallel kernels.
@@ -1458,6 +1467,9 @@ async function* translateLocalBatch(
   // grouping must never reach it, whatever group size the caller asked for. Parallel sequences
   // still apply; each sequence simply takes single cues.
   const groupSize = isQwenJa2Zh(modelId) || SINGLE_CUE_TARGETS.has(targetLang) ? 1 : requestedGroupSize;
+  // The Qwen cap binds even a caller asking for more; without an explicit count it is the count.
+  const qwenCap = isQwenJa2Zh(modelId) ? sanitizeQwenMaxSequences(options?.qwenMaxSequences) : null;
+  const requested = qwenCap ? Math.min(concurrency ?? qwenCap, qwenCap) : concurrency;
   const controller = new AbortController();
   const { signal } = controller;
   _activeAbortControllers.add(controller);
@@ -1483,12 +1495,15 @@ async function* translateLocalBatch(
       }
       if (!ready) {
         const parallel =
-          concurrency !== 1 && hasPrompts(texts, index, groupSize, targetLang, concurrency ?? PARALLEL_MIN_PROMPTS);
-        await prepareLocal(device, modelId, signal, parallel ? (concurrency ?? PARALLEL_SEQUENCES[0]) : 1);
+          requested !== 1 && hasPrompts(texts, index, groupSize, targetLang, concurrency ?? PARALLEL_MIN_PROMPTS);
+        await prepareLocal(device, modelId, signal, parallel ? (requested ?? PARALLEL_SEQUENCES[0]) : 1);
         wantsParallel ||= parallel;
         if (texts.length > 1) {
           // The run panel shows this count (shell.js noteLocalRun). Reduced: the card could not take the full number.
-          const reduced = wantsParallel && _llama.gpu === 'cuda' && _sessions.length < PARALLEL_USUAL;
+          const reduced =
+            wantsParallel &&
+            _llama.gpu === 'cuda' &&
+            _sessions.length < Math.min(PARALLEL_USUAL, requested ?? PARALLEL_SEQUENCES[0]);
           notifyUser(
             `로컬 번역: 실행 정보 (model=${modelId}, backend=${_llama.gpu || 'cpu'}, gpuLayers=${_model.gpuLayers}, workers=${_sessions.length}${reduced ? ' (reduced)' : ''}, cues=group${groupSize})`
           );
@@ -2294,6 +2309,8 @@ module.exports = {
   LOCAL_PROMPT_MAX_TOKENS,
   validateLocalPrompt,
   sanitizeLocalPrompt,
+  sanitizeQwenMaxSequences,
+  QWEN_MAX_SEQUENCES_DEFAULT,
   fixedKoreanInterjection,
   kanaToHangul,
   withTimeout,

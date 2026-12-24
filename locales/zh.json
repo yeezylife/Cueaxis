@@ -40,6 +40,8 @@
   "autoRetryDesc": "队列处理完成后自动重试失败的文件（最多2次）。适合长时间无人值守的任务。",
   "showTimeLeftLabel": "显示剩余时间（实验功能）",
   "showTimeLeftDesc": "在处理界面显示大致的剩余时间。此功能仍在测试中，可能与实际不同。",
+  "qwenMaxSequencesLabel": "Qwen3-Ja2Zh 并发上限",
+  "qwenMaxSequencesDesc": "同时翻译的条数。数值越大越快，但显卡占用、功耗和温度越高；默认 4。只影响 Qwen3-Ja2Zh，Hy-MT3 不受影响。",
   "timeLeftAlmostDone": "即将完成",
   "timeLeftUnderMinute": "剩余不到 1 分钟",
   "openFolderBtn": "在文件夹中显示",

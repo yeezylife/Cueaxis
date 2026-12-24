@@ -40,6 +40,8 @@
   "autoRetryDesc": "대기열 처리가 끝난 뒤 실패한 파일을 자동으로 다시 시도해요(최대 2회). 긴 작업을 켜두고 자리를 비울 때 유용해요.",
   "showTimeLeftLabel": "남은 시간 표시 (실험 기능)",
   "showTimeLeftDesc": "처리 화면에 남은 시간을 대략 보여 줘요. 아직 시험 중인 기능이라 실제와 다를 수 있어요.",
+  "qwenMaxSequencesLabel": "Qwen3-Ja2Zh 동시 번역 상한",
+  "qwenMaxSequencesDesc": "한 번에 번역하는 자막 수예요. 클수록 빠르지만 그래픽카드 사용량, 전력, 온도가 올라가요. 기본값은 4예요. Qwen3-Ja2Zh에만 적용되고 Hy-MT3에는 영향이 없어요.",
   "timeLeftAlmostDone": "거의 끝났어요",
   "timeLeftUnderMinute": "1분 안 남았어요",
   "openFolderBtn": "폴더에서 보기",

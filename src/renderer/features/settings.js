@@ -1167,6 +1167,13 @@ function initSettingsView() {
     });
   }
 
+  const qwenSeqSelect = document.getElementById('qwenMaxSequencesSelect');
+  qwenSeqSelect?.addEventListener('change', () => {
+    window.electronAPI.saveApiKeys({ qwenMaxSequences: Number(qwenSeqSelect.value) }).catch((error) => {
+      console.error('[Settings] Failed to save qwenMaxSequences:', error.message);
+    });
+  });
+
   function updateVolumeRowState() {
     if (soundMuted) {
       soundVolumeRow.classList.add('disabled');
@@ -1389,6 +1396,11 @@ function showSettingsView(category, loadApiKeys = () => window.electronAPI.loadA
           document.getElementById('autoUpdateCheckbox').checked = res.keys.autoDownloadUpdates === true;
           document.getElementById('usageStatsCheckbox').checked = res.keys.usageStats === true;
           document.getElementById('showTimeLeftCheckbox').checked = res.keys.showTimeLeft !== false;
+          const qwenSeqSelect = document.getElementById('qwenMaxSequencesSelect');
+          if (qwenSeqSelect) {
+            const cap = String(res.keys.qwenMaxSequences ?? 4);
+            qwenSeqSelect.value = qwenSeqSelect.querySelector(`option[value="${cap}"]`) ? cap : '4';
+          }
           renderCustomProviders(res.keys.customProviders || []);
           updateProviderTabBadges();
           // 알려진 모델 목록을 채워 키 없이도 드롭다운에서 고를 수 있게 한다.

@@ -697,6 +697,14 @@ async function testUpdateCheckUsageCount() {
   const on = new Translator().hydrateApiConfig({ autoDownloadUpdates: true, usageStats: true });
   assert.strictEqual(on.autoDownloadUpdates, true, 'an explicit opt-in stays on');
   assert.strictEqual(on.usageStats, true, 'an explicit statistics opt-in stays on');
+  assert.strictEqual(hydrated.qwenMaxSequences, 4, 'Qwen parallel cap defaults to 4');
+  assert.strictEqual(new Translator().hydrateApiConfig({ qwenMaxSequences: 2 }).qwenMaxSequences, 2);
+  assert.strictEqual(
+    new Translator().hydrateApiConfig({ qwenMaxSequences: 3 }).qwenMaxSequences,
+    4,
+    'invalid cap falls back'
+  );
+  assert.strictEqual(new Translator().hydrateApiConfig({ qwenMaxSequences: '8' }).qwenMaxSequences, 8);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wst-usage-'));
   const originalGet = axios.get;
   const requests = [];

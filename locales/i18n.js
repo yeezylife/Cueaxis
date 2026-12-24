@@ -52,6 +52,9 @@ const I18N = {
       '대기열 처리가 끝난 뒤 실패한 파일을 자동으로 다시 시도해요(최대 2회). 긴 작업을 켜두고 자리를 비울 때 유용해요.',
     showTimeLeftLabel: '남은 시간 표시 (실험 기능)',
     showTimeLeftDesc: '처리 화면에 남은 시간을 대략 보여 줘요. 아직 시험 중인 기능이라 실제와 다를 수 있어요.',
+    qwenMaxSequencesLabel: 'Qwen3-Ja2Zh 동시 번역 상한',
+    qwenMaxSequencesDesc:
+      '한 번에 번역하는 자막 수예요. 클수록 빠르지만 그래픽카드 사용량, 전력, 온도가 올라가요. 기본값은 4예요. Qwen3-Ja2Zh에만 적용되고 Hy-MT3에는 영향이 없어요.',
     timeLeftAlmostDone: '거의 끝났어요',
     timeLeftUnderMinute: '1분 안 남았어요',
     openFolderBtn: '폴더에서 보기',
@@ -921,6 +924,9 @@ const I18N = {
     showTimeLeftLabel: 'Show time left (experimental)',
     showTimeLeftDesc:
       'Shows a rough time left in the processing view. This is still being tested and may differ from the real time.',
+    qwenMaxSequencesLabel: 'Qwen3-Ja2Zh parallel limit',
+    qwenMaxSequencesDesc:
+      'How many cues translate at once. Higher is faster but keeps the graphics card busier, hotter and using more power; 4 by default. Only affects Qwen3-Ja2Zh, not Hy-MT3.',
     timeLeftAlmostDone: 'Almost done',
     timeLeftUnderMinute: 'Less than a minute left',
     openFolderBtn: 'Show in folder',
@@ -1805,6 +1811,9 @@ const I18N = {
       'キュー処理の終了後、失敗したファイルを自動的に再試行します（最大2回）。長時間の処理を放置するときに便利です。',
     showTimeLeftLabel: '残り時間を表示 (試験機能)',
     showTimeLeftDesc: '処理画面におおよその残り時間を表示します。試験中の機能のため、実際と異なる場合があります。',
+    qwenMaxSequencesLabel: 'Qwen3-Ja2Zh の同時翻訳上限',
+    qwenMaxSequencesDesc:
+      '同時に翻訳する字幕の数。大きいほど速いですが、GPU の負荷、消費電力、温度が上がります。既定は4。Qwen3-Ja2Zh のみに適用され、Hy-MT3 には影響しません。',
     timeLeftAlmostDone: 'まもなく完了',
     timeLeftUnderMinute: '残り1分未満',
     openFolderBtn: 'フォルダーで表示',
@@ -2677,6 +2686,9 @@ const I18N = {
     autoRetryDesc: '队列处理完成后自动重试失败的文件（最多2次）。适合长时间无人值守的任务。',
     showTimeLeftLabel: '显示剩余时间（实验功能）',
     showTimeLeftDesc: '在处理界面显示大致的剩余时间。此功能仍在测试中，可能与实际不同。',
+    qwenMaxSequencesLabel: 'Qwen3-Ja2Zh 并发上限',
+    qwenMaxSequencesDesc:
+      '同时翻译的条数。数值越大越快，但显卡占用、功耗和温度越高；默认 4。只影响 Qwen3-Ja2Zh，Hy-MT3 不受影响。',
     timeLeftAlmostDone: '即将完成',
     timeLeftUnderMinute: '剩余不到 1 分钟',
     openFolderBtn: '在文件夹中显示',
@@ -3527,6 +3539,9 @@ const I18N = {
     showTimeLeftLabel: 'Pokazuj pozostały czas (eksperymentalne)',
     showTimeLeftDesc:
       'Pokazuje przybliżony pozostały czas w widoku przetwarzania. Funkcja jest jeszcze testowana i może różnić się od rzeczywistości.',
+    qwenMaxSequencesLabel: 'Limit równoległości Qwen3-Ja2Zh',
+    qwenMaxSequencesDesc:
+      'Ile napisów tłumaczy naraz. Więcej znaczy szybciej, ale karta graficzna pracuje intensywniej, zużywa więcej energii i bardziej się grzeje; domyślnie 4. Dotyczy tylko Qwen3-Ja2Zh, nie Hy-MT3.',
     timeLeftAlmostDone: 'Prawie gotowe',
     timeLeftUnderMinute: 'Mniej niż minuta',
     openFolderBtn: 'Pokaż w folderze',

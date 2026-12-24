@@ -338,6 +338,30 @@ async function runLocalBatchTests() {
     );
     await api.unloadModel();
   }
+  // Qwen3-Ja2Zh parallel cap: default 4 even on a card with memory to spare, the setting raises or
+  // lowers it, an invalid value falls back to 4, and hitting the cap is not "reduced".
+  for (const [cap, run] of [
+    [undefined, 'workers=4,'],
+    [2, 'workers=2,'],
+    [16, 'workers=16,'],
+    [1, 'workers=1,'],
+    [3, 'workers=4,'],
+  ]) {
+    const { api, state } = fixture({ free: 6 * 1024 * MiB });
+    const results = [];
+    for await (const result of api.translateLocalBatch(texts, 'zh', 'auto', 'qwen3-4b-ja2zh-q4', undefined, undefined, {
+      sourceLang: 'ja',
+      ...(cap === undefined ? {} : { qwenMaxSequences: cap }),
+    })) {
+      results.push(result);
+    }
+    assert.strictEqual(results.length, texts.length);
+    assert.ok(
+      state.notices.some((n) => n.includes(run)),
+      `qwen cap ${cap}: ${state.notices.join('|')}`
+    );
+    await api.unloadModel();
+  }
   for (const [options, expected] of [
     [{}, 4],
     [{ device: 'cpu' }, 1],
@@ -349,7 +373,7 @@ async function runLocalBatchTests() {
     [{ estimateFailure: true }, 1],
     [{ contextVram: NaN }, 1],
     [{ concurrency: 1 }, 1],
-    [{ free: 640 * MiB }, 1],
+    [{ free: 640 * MiB }, 2], // tight VRAM steps down to 2 before 1
     [{ free: 768 * MiB }, 4],
     [{ concurrency: 8 }, 8],
   ]) {
@@ -384,7 +408,8 @@ async function runLocalBatchTests() {
       [{ free: 5120 * MiB }, 16], // 16 need 1 GiB and leave 4 GiB
       [{ free: 5119 * MiB }, 8],
       [{ free: 1023 * MiB }, 4], // 8 need 512 MiB plus the 512 MiB reserve here
-      [{ free: 767 * MiB }, 1],
+      [{ free: 767 * MiB }, 2], // 4 need 256 MiB plus the reserve; 2 fit
+      [{ free: 639 * MiB }, 1], // 2 need 128 MiB plus the 512 MiB reserve
       [{ device: 'cpu' }, 1],
       [{ backend: 'vulkan' }, 1],
     ]) {
@@ -428,7 +453,7 @@ async function runLocalBatchTests() {
     const { api, state } = fixture(options);
     await collect(api, texts);
     assert.strictEqual(state.maxActive, 8);
-    options.smi = '5500, 6144\n'; // Another program took the memory since the model was loaded.
+    options.smi = '5600, 6144\n'; // Another program took the memory since the model was loaded (544 MiB free: not even 2).
     state.maxActive = 0;
     await collect(api, texts);
     assert.strictEqual(state.maxActive, 1, 'the reading of the model load is not reused');

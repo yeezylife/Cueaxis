@@ -578,6 +578,7 @@ class EnhancedSubtitleTranslator {
       // Anonymous usage statistics are opt-in too: only an explicit true records or sends anything.
       usageStats: config.usageStats === true,
       showTimeLeft: config.showTimeLeft !== false,
+      qwenMaxSequences: localTranslator.sanitizeQwenMaxSequences(config.qwenMaxSequences),
     };
   }
 
@@ -616,6 +617,7 @@ class EnhancedSubtitleTranslator {
       autoDownloadUpdates: false,
       usageStats: false,
       showTimeLeft: true,
+      qwenMaxSequences: localTranslator.QWEN_MAX_SEQUENCES_DEFAULT,
     };
   }
 
@@ -1807,6 +1809,7 @@ ${lines}`;
               undefined,
               {
                 prompts: this.localPrompts(),
+                qwenMaxSequences: this.apiKeys.qwenMaxSequences,
                 // The known source, so the engine's own pair gate sees it too (a specialist
                 // model refuses a known non-Japanese source even on a direct batch call).
                 ...(_sourceLang || this.spokenLang ? { sourceLang: _sourceLang || this.spokenLang } : {}),

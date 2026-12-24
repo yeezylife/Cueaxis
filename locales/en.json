@@ -40,6 +40,8 @@
   "autoRetryDesc": "When the queue finishes, failed files are retried automatically (up to 2 times). Useful when leaving long jobs unattended.",
   "showTimeLeftLabel": "Show time left (experimental)",
   "showTimeLeftDesc": "Shows a rough time left in the processing view. This is still being tested and may differ from the real time.",
+  "qwenMaxSequencesLabel": "Qwen3-Ja2Zh parallel limit",
+  "qwenMaxSequencesDesc": "How many cues translate at once. Higher is faster but keeps the graphics card busier, hotter and using more power; 4 by default. Only affects Qwen3-Ja2Zh, not Hy-MT3.",
   "timeLeftAlmostDone": "Almost done",
   "timeLeftUnderMinute": "Less than a minute left",
   "openFolderBtn": "Show in folder",
